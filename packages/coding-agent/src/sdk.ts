@@ -338,6 +338,7 @@ import {
 	type PromptFiles,
 	projectSystemPromptToolMetadata,
 	withoutAgentsMd,
+	type ProjectContextFile,
 } from "./system-prompt";
 import { expandAtImports } from "./discovery/at-imports";
 import type { AgentDefinition } from "./task/types";
@@ -1438,14 +1439,10 @@ export async function discoverSkills(
 }
 
 /**
- * Discover context files (AGENTS.md) walking up from cwd.
+ * Discover context files (AGENTS.md and index.md) walking up from cwd.
  * Returns files sorted by depth (farther from cwd first, so closer files appear last/more prominent).
  */
-export async function discoverContextFiles(
-	cwd?: string,
-	_agentDir?: string,
-	disabledExtensions?: string[],
-): Promise<Array<{ path: string; content: string; depth?: number }>> {
+export async function discoverContextFiles(cwd?: string, _agentDir?: string): Promise<ProjectContextFile[]> {
 	return await loadContextFilesInternal({
 		cwd: cwd ?? getProjectDir(),
 		disabledExtensions,
