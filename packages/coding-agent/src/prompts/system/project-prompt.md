@@ -10,8 +10,8 @@
 <repo-rules>
 MUST follow these context files for all tasks:
 {% for context_file in contextFiles %}
-<file path="{{ context_file.path }}">
-{{context_file.content}}
+<file path="{{ context_file.path }}"{% if context_file.frontmatter.type %} type="{{ context_file.frontmatter.type }}"{% endif %}{% if context_file.frontmatter.tags %} tags="{{ context_file.frontmatter.tags }}"{% endif %}>
+{{ context_file.content }}
 </file>
 {% endfor %}
 </repo-rules>
