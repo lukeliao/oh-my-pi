@@ -15,6 +15,7 @@ import type { ToolSession } from ".";
 import { resolveToolTier } from "./approval";
 import { findHintVisible } from "./jfind";
 import { applyListLimit } from "./list-limit";
+import { checkPathForbidden } from "../permission/forbid-read";
 import {
 	assertNotFilesystemRoot,
 	expandDelimitedPathEntries,
@@ -322,6 +323,15 @@ export class GlobTool implements AgentTool<typeof findSchema, GlobToolDetails> {
 			const scopePath = multiPattern?.scopePath ?? formatScopePath(targets[0].searchPath);
 
 			assertNotFilesystemRoot(targets.map(target => target.searchPath));
+			for (const target of targets) {
+				const forbidError = await checkPathForbidden(
+					this.session.settings.get("sandbox.forbidRead"),
+					target.searchPath,
+				);
+				if (forbidError) {
+					throw new ToolError(forbidError);
+				}
+			}
 
 			const effectiveLimit = Math.min(limit ?? DEFAULT_LIMIT, MAX_LIMIT);
 			// Reported with the reached-limit notice so a caller that asked for more learns why a larger limit cannot help (#13263).

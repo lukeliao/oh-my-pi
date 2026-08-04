@@ -34,6 +34,7 @@ import {
 	searchResultName,
 } from "./path-utils";
 import { searchApprovalCacheTargets, searchApprovalDetails } from "./search-approval-targets";
+import { checkPathForbidden } from "../permission/forbid-read";
 import { ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 
@@ -210,6 +211,18 @@ export class AstGrepTool implements AgentTool<typeof astGrepSchema, AstGrepToolD
 					resolveExternalUrl: rawPath => materializeSearchUrl(this.session, rawPath, signal),
 				});
 
+			// sandbox.forbidRead — block searches rooted under a denied path.
+			const forbidTargets = [searchPath];
+			if (multiTargets) forbidTargets.push(...multiTargets.map(target => target.basePath));
+			for (const forbidTarget of forbidTargets) {
+				const forbidError = await checkPathForbidden(
+					this.session.settings.get("sandbox.forbidRead"),
+					forbidTarget,
+				);
+				if (forbidError) {
+					throw new ToolError(forbidError);
+				}
+			}
 			if (params.lang) await ensureGrammar({ lang: params.lang });
 			const base: AstFindOptions = { patterns: [pattern], lang: params.lang, includeMeta: true, signal, filesystem };
 			const result = await rerunWithGrammars(() =>
