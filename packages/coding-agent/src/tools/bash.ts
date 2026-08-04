@@ -89,7 +89,7 @@ import { type BashInteractiveResult, runInteractiveBashPty } from "./bash-intera
 import type { ShellTrace } from "@oh-my-pi/pi-wire";
 import { applyPatchShellInput } from "./bash-apply-patch";
 import { hostCommandUrls, urlBacking } from "./bash-host-urls";
-import { bashInterception } from "./bash-interceptor";
+import { bashInterception, checkForbidReadBash, isToolCommandLine } from "./bash-interceptor";
 import { rewriteGitWorktreeAdd } from "./bash-worktree-rewrite";
 import { canUseInteractiveBashPty } from "./bash-pty-selection";
 import { invalidateGithubCacheForBashCommand, invalidateGithubCacheForBashResult } from "./gh-cache-invalidation";
@@ -2162,6 +2162,18 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 		if (repaired !== null) {
 			pendingNotices.push("[dropped stray `\\` after `<<EOF &&`]");
 			command = repaired;
+		}
+
+		// sandbox.forbidRead — conservative bash subset: block a read-style
+		// command (`cat`/`head`/`tail`/`less`/`more`) whose literal path argument
+		// is denied. No-op unless the deny list is configured. This is a narrow
+		// mitigation, not a hard gate (see checkForbidReadBash).
+		const forbidReadBash = await checkForbidReadBash(
+			rawCommand,
+			this.session.settings.get("sandbox.forbidRead"),
+		);
+		if (forbidReadBash.block) {
+			throw new ToolError(forbidReadBash.message ?? "Command blocked");
 		}
 
 		if (cfgWorktreeClone.get(this.session.settings)) {
