@@ -73,7 +73,7 @@ import { type BashInteractiveResult, runInteractiveBashPty } from "./bash-intera
 import type { ShellTrace } from "@oh-my-pi/pi-wire";
 import { applyPatchShellInput } from "./bash-apply-patch";
 import { hostCommandUrls, urlBacking } from "./bash-host-urls";
-import { bashInterception } from "./bash-interceptor";
+import { bashInterception, checkForbidReadBash, isToolCommandLine } from "./bash-interceptor";
 import { rewriteGitWorktreeAdd } from "./bash-worktree-rewrite";
 import { canUseInteractiveBashPty } from "./bash-pty-selection";
 import { invalidateGithubCacheForBashCommand, invalidateGithubCacheForBashResult } from "./gh-cache-invalidation";
@@ -774,41 +774,6 @@ function invokedToolCommand(command: string, names: ReadonlySet<string>): string
 		if (name !== undefined && names.has(name)) return name;
 	}
 	return undefined;
-}
-
-/** Operators that may join the commands of a line made only of tool commands. */
-const TOOL_COMMAND_LINE_OPERATORS: Record<string, true> = {
-	"": true,
-	";": true,
-	"&&": true,
-	"||": true,
-	"|": true,
-	"|&": true,
-};
-
-/**
- * Whether every simple command of `command` invokes one of `names`, joined only by `;`, `&&`, `||`,
- * `|` and newlines, with no redirection, expansion or substitution, grouping, comment, backgrounding
- * or assignment prefix. Anything this scan cannot vouch for is not such a line.
- */
-function isToolCommandLine(command: string, names: ReadonlySet<string>): boolean {
-	if (names.size === 0) return false;
-	let commandStart = true;
-	let commands = 0;
-	for (const token of lexShellCommand(command)) {
-		if (token.kind === "separator") {
-			if (!Object.hasOwn(TOOL_COMMAND_LINE_OPERATORS, token.raw.replace(/[ \t\n]/gu, ""))) return false;
-			if (/[\n;&|]/u.test(token.raw)) commandStart = true;
-			continue;
-		}
-		if (/[<>`$\r]/u.test(token.raw) || token.raw.startsWith("#")) return false;
-		if (commandStart) {
-			if (!names.has(token.value)) return false;
-			commands++;
-			commandStart = false;
-		}
-	}
-	return commands > 0;
 }
 
 /** Tool command dispatches of one bash run, in invocation order. */
@@ -2011,6 +1976,18 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 		if (repaired !== null) {
 			pendingNotices.push("[dropped stray `\\` after `<<EOF &&`]");
 			command = repaired;
+		}
+
+		// sandbox.forbidRead — conservative bash subset: block a read-style
+		// command (`cat`/`head`/`tail`/`less`/`more`) whose literal path argument
+		// is denied. No-op unless the deny list is configured. This is a narrow
+		// mitigation, not a hard gate (see checkForbidReadBash).
+		const forbidReadBash = await checkForbidReadBash(
+			rawCommand,
+			this.session.settings.get("sandbox.forbidRead"),
+		);
+		if (forbidReadBash.block) {
+			throw new ToolError(forbidReadBash.message ?? "Command blocked");
 		}
 
 		if (cfgWorktreeClone.get(this.session.settings)) {
