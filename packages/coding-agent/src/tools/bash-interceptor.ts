@@ -10,6 +10,7 @@ import type { Settings } from "../config/settings";
 import {
 	type BashInterceptorRule,
 	cfgBashInterceptorEnabled,
+	cfgBashInterceptorExtraPatterns,
 	cfgBashInterceptorPatterns,
 	DEFAULT_BASH_INTERCEPTOR_RULES,
 } from "../exec/settings";
@@ -22,6 +23,8 @@ export interface InterceptionResult {
 	message?: string;
 	/** Suggested tool to use instead */
 	suggestedTool?: string;
+	/** Stable policy identity for the block; BashTool uses it to escalate on repeat blocks. */
+	policyKey?: string;
 }
 
 function interceptionCandidates(command: string): string[] {
@@ -73,6 +76,36 @@ function stripKnownWrappers(command: string): string {
 }
 
 /**
+ * Build a block result for a matched rule: deterministic-policy wording plus a
+ * stable `policyKey` (explicit or derived from the suggested tool) that
+ * `BashTool` uses to escalate when the same policy blocks repeated variants.
+ */
+function blockedResult(rule: BashInterceptorRule, originalCommand: string): InterceptionResult {
+	const policyKey = rule.policyKey ?? `bash:shadowed:${rule.tool}`;
+	return {
+		block: true,
+		message: `Blocked: ${rule.message}\n\nDeterministic policy (${policyKey}): retrying this command, or any bash variant of it, will be blocked again.\n\nOriginal command: ${originalCommand}`,
+		suggestedTool: rule.tool,
+		policyKey,
+	};
+}
+
+/**
+ * Build a block result for a matched rule: deterministic-policy wording plus a
+ * stable `policyKey` (explicit or derived from the suggested tool) that
+ * `BashTool` uses to escalate when the same policy blocks repeated variants.
+ */
+function blockedResult(rule: BashInterceptorRule, originalCommand: string): InterceptionResult {
+	const policyKey = rule.policyKey ?? `bash:shadowed:${rule.tool}`;
+	return {
+		block: true,
+		message: `Blocked: ${rule.message}\n\nDeterministic policy (${policyKey}): retrying this command, or any bash variant of it, will be blocked again.\n\nOriginal command: ${originalCommand}`,
+		suggestedTool: rule.tool,
+		policyKey,
+	};
+}
+
+/**
  * Check if a bash command should be intercepted.
  *
  * BEST-EFFORT NUDGE, NOT A HARD GATE:
@@ -115,12 +148,9 @@ export function checkBashInterception(
 		for (const candidate of candidates) {
 			// A configured global or sticky regex carries state across calls.
 			regex.lastIndex = 0;
-			if (!regex.test(candidate)) continue;
-			return {
-				block: true,
-				message: `Blocked: ${rule.message}\n\nOriginal command: ${originalCommand}`,
-				suggestedTool: rule.tool,
-			};
+			if (regex.test(candidate)) {
+				return blockedResult(rule, originalCommand);
+			}
 		}
 
 		// Wrapper-stripped re-match: peel known one-shot prefixes and re-test
@@ -130,11 +160,7 @@ export function checkBashInterception(
 			if (inner && inner !== candidate) {
 				regex.lastIndex = 0;
 				if (regex.test(inner)) {
-					return {
-						block: true,
-						message: `Blocked: ${rule.message}\n\nOriginal command: ${originalCommand}`,
-						suggestedTool: rule.tool,
-					};
+					return blockedResult(rule, originalCommand);
 				}
 			}
 		}
@@ -143,9 +169,10 @@ export function checkBashInterception(
 }
 
 /**
- * The interceptor's message for a shell command, or undefined when it may run. Checks both the raw
- * command and `command` (after a leading `cd … &&`); commands led by a session tool command pass,
- * and `name` (a bash service) drops rules redirecting to `bash`.
+ * The interceptor result for a shell command, or undefined when it may run. Checks both the raw
+ * command and `command` (after a leading `cd … &&`); lines made purely of session tool commands
+ * pass, and `name` (a bash service) drops rules redirecting to `bash`. Extra patterns are checked
+ * before the built-in defaults; the first matching rule wins.
  */
 export function bashInterception(
 	settings: Settings,
@@ -154,15 +181,18 @@ export function bashInterception(
 	name: string | undefined,
 	toolNames: string[],
 	toolCommands: ReadonlySet<string>,
-): string | undefined {
+): InterceptionResult | undefined {
 	if (!cfgBashInterceptorEnabled.get(settings)) return undefined;
-	const rules = cfgBashInterceptorPatterns.get(settings).filter(rule => !name || rule.tool !== "bash");
+	const rules = [
+		...cfgBashInterceptorExtraPatterns.get(settings),
+		...cfgBashInterceptorPatterns.get(settings),
+	].filter(rule => !name || rule.tool !== "bash");
 	for (const commandToCheck of rawCommand === command ? [command] : [rawCommand, command]) {
 		// Only a line made purely of tool commands runs no program; a compound line
 		// that merely starts with one still carries shell work and must face the rules.
 		if (isToolCommandLine(commandToCheck, toolCommands)) continue;
 		const interception = checkBashInterception(commandToCheck, toolNames, rules, rawCommand);
-		if (interception.block) return interception.message ?? "Command blocked";
+		if (interception.block) return interception;
 	}
 	return undefined;
 }
