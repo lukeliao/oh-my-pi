@@ -126,11 +126,12 @@ Stdout and stderr are merged before the model sees them. Definite non-zero exit 
 
 ## Command policy and dedicated-tool routing
 
-Three settings can refuse or redirect a Bash call before a subprocess starts. They serve different purposes and run at specific points in the tool-call lifecycle:
+Four settings can refuse or redirect a Bash call before a subprocess starts. They serve different purposes and run at specific points in the tool-call lifecycle:
 
 | Setting                    | Purpose                                             | Rule syntax                                                                    | Result when matched                                                                   |
 | -------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
 | `bashInterceptor.patterns` | Prefer a dedicated tool over Bash (fast regex)      | JavaScript regular expression, optional flags, target `tool`, and `message`    | Denies the call before prompting and tells the model to call `tool` instead.          |
+| `bashInterceptor.extraPatterns` | Extend or narrow the built-in routing without replacing it | Same as `bashInterceptor.patterns`                                     | Same as `bashInterceptor.patterns`; checked before `patterns` (first match wins).     |
 | `bash.patterns`            | Command-specific execution policy                   | Literal text with `*` wildcards and `approval: allow \| prompt \| deny`        | Allows the call (`write` tier), requests human approval, or denies it.                |
 | `toolInterceptor.rules`    | Cross-tool regex and/or `judge`-model interception  | `tools` glob, optional `suggestedTool`, regex `pattern`, `question`, `message` | Denies the call before prompting and returns `message` (and optional tool guidance).  |
 
@@ -179,7 +180,21 @@ bashInterceptor:
 
 An interceptor rule only applies when its `tool` is available in the current session. If `read` is disabled, a `cat` rule targeting `read` does not block the Bash call. This makes the interceptor a best-effort capability preference rather than an execution-security boundary.
 
-The built-in default rules route common operations such as `cat` to `read`, `rg` to `grep`, in-place `sed` to `edit`, shell redirection to `write`, and unmanaged services/watchers to named `bash` service mode. See `DEFAULT_BASH_INTERCEPTOR_RULES` in `packages/coding-agent/src/exec/settings.ts` for the complete list. Project and `--config` overlay `bashInterceptor.patterns` entries are prepended ahead of the global list (or `DEFAULT_BASH_INTERCEPTOR_RULES` when the global config leaves `bashInterceptor.patterns` unset). A global list of only path-scoped entries keeps the built-in rules after its own, so prepending onto it keeps them too.
+The built-in default rules route common operations such as `cat` to `read`, `rg` to `grep`, in-place `sed` to `edit`, shell redirection to `write`, and unmanaged services/watchers to named `bash` service mode. The default `find`/`fd` rule fires only for pure name/type glob queries; commands that also use glob-inexpressible predicates or actions (`-newer`, `-mtime`, `-size`, `-perm`, `-delete`, `-exec`, `--changed-*`) are left to Bash because the glob tool cannot express them. See `DEFAULT_BASH_INTERCEPTOR_RULES` in `packages/coding-agent/src/exec/settings.ts` for the complete list.
+
+`bashInterceptor.patterns` replaces the built-in defaults entirely. To keep the defaults and only add or narrow rules, use `bashInterceptor.extraPatterns`: extras are checked before `patterns` and the first matching rule wins, so a narrow extra can override a broad default without copying the built-in list. An optional `policyKey` gives the block a stable identity used in the block message and in repeat-block escalation:
+
+```yaml
+bashInterceptor:
+  enabled: true
+  extraPatterns:
+    - pattern: '^\s*(cargo|rustc)\s'
+      tool: bash
+      policyKey: project:no-bare-rust
+      message: "Bare rust builds bypass the build system; use the project build entrypoint."
+```
+
+Project and `--config` overlay `bashInterceptor.patterns` entries are prepended ahead of the global list (or `DEFAULT_BASH_INTERCEPTOR_RULES` when the global config leaves `bashInterceptor.patterns` unset). A global list of only path-scoped entries keeps the built-in rules after its own, so prepending onto it keeps them too.
 
 The Perl rule looks for `-i` in the interpreter's leading switches, including clusters such as `-lpi`. Perl program text, script arguments, and operands after `--` do not count as switches.
 
@@ -221,7 +236,7 @@ Choose the setting by the desired outcome:
 1. `BashTool.execute()` in `packages/coding-agent/src/tools/bash.ts` reads `command`. A `name` selects supervised service mode (through the user's shell and launch broker); normal Bash execution defaults `timeout` to `300`.
 2. It hoists a leading `cd <path> && ...` into the working directory and strips that prefix from `command`.
 3. Without `name`, a nonblank `notify` counts as `async: true`. If either is requested while `async.enabled` is off, it throws `ToolError` before any execution; so does a `notify` regex that does not compile, with or without `name`.
-4. If `bashInterceptor.enabled` is on, `checkBashInterception()` runs against both the original command and the `cd`-stripped command. For each form, configured regexes still check the complete input first, then each flat command separated by unquoted/unescaped `&&`, `||`, `;`, `|`, `|&`, `&`, or newlines (excluding stages that consume piped stdin from `|` or `|&`, including across blank/comment continuations), followed by versions of those fragments without leading `NAME=value` assignments. A matching enabled rule throws before execution.
+4. If `bashInterceptor.enabled` is on, `checkBashInterception()` runs against both the original command and the `cd`-stripped command. For each form, configured regexes still check the complete input first, then each flat command separated by unquoted/unescaped `&&`, `||`, `;`, `|`, `|&`, `&`, or newlines (excluding stages that consume piped stdin from `|` or `|&`, including across blank/comment continuations), followed by versions of those fragments without leading `NAME=value` assignments. A matching enabled rule throws before execution; the error carries the rule's `policyKey`, and the 2nd+ block of the same policy in a session appends a repeat-block escalation line telling the model to stop retrying bash variants.
 5. When `worktree.clone` is enabled, recognized literal `git worktree add` commands are rewritten to the clone-backed worktree helper. GitHub cache invalidation then runs. A per-run `InternalUrlFilesystem` is injected into the native shell so `scheme://` paths resolve at operation time.
 6. A hoisted host directory resolves against `session.cwd` and `fs.stat()` verifies it is a directory; a URL directory is checked through the URL filesystem and handed to the shell as-is (service and PTY modes refuse it).
 7. Named services dispatch before finite-command timeout handling, default PTY to `true`, and use `ready.timeout` only for readiness. A `notify` regex travels in the service's launch spec: the broker feeds the service's output to the same `OutputNotifier` a job uses and sends each batch to the owner's connection as a `daemon-notify` event (`packages/coding-agent/src/launch/broker.ts`), which `services.ts` queues on the owning session. For finite commands, `timeout: 0` disables the deadline; otherwise `clampTimeout("bash", requestedTimeoutSec, tools.maxTimeout)` applies a positive global ceiling, then `TOOL_TIMEOUTS.bash` (`min: 1`, `max: 3600`). Clamping adds a notice line.

@@ -818,6 +818,9 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 	readonly name = "bash";
 	/** Bash reads `skill://` paths through its shell filesystem, including as a working directory. */
 	readonly readsSkillUris = true;
+	/** Repeat-block counters per policyKey: escalates when the same policy blocks repeated command variants. */
+	#interceptCounts = new Map<string, number>();
+
 	/**
 	 * Whether this line is pure tool-command traffic: every simple command is a mounted tool
 	 * command (or a special command), joined only by `;`, `&&`, `||`, `|` and newlines, with no
@@ -847,7 +850,12 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 			toolCommands,
 		);
 		if (interception) {
-			return { tier: "exec", override: true, policy: "deny", reason: interception.replace(/^Blocked:\s*/u, "") };
+			return {
+				tier: "exec",
+				override: true,
+				policy: "deny",
+				reason: (interception.message ?? "Command blocked").replace(/^Blocked:\s*/u, ""),
+			};
 		}
 		// A line made only of tool commands runs no program: its text is tool arguments, so
 		// `bash.patterns` and critical patterns would only match data. Each tool command passes
@@ -1950,7 +1958,22 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 			ctx?.toolNames ?? [],
 			toolCommands,
 		);
-		if (interception) throw new ToolError(interception);
+		if (interception) {
+			const key = interception.policyKey ?? "bash";
+			const count = (this.#interceptCounts.get(key) ?? 0) + 1;
+			this.#interceptCounts.set(key, count);
+			let message = interception.message ?? "Command blocked";
+			if (count >= 2) {
+				message += `\n\nRepeat block #${count} for policy ${key}: earlier attempts — including variants — all failed. Stop issuing bash for this operation; run the blocked portion through ${interception.suggestedTool ?? "the suggested dedicated tool"}.`;
+			}
+			throw new ToolError(message, {
+				code: "shadowed_tool",
+				dedicatedTool: interception.suggestedTool,
+				policyKey: key,
+				retryable: false,
+				repeatCount: count,
+			});
+		}
 		// Tool commands exist only in the embedded shell: a line naming one never leaves it.
 		const invokedCommand = invokedToolCommand(command, toolCommands);
 		if (invokedCommand !== undefined && pty === true) {
