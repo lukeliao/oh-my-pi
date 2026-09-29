@@ -131,6 +131,8 @@ import {
 	cfgBashDirenvLoadTimeoutMs,
 	cfgBashGitGuard,
 	cfgBashPatterns,
+	cfgPermissionRules,
+	cfgSandboxForbidRead,
 } from "../exec/settings";
 import { cfgDisplayShellVisualization } from "../modes/settings";
 import { cfgWorktreeClone, ovnfsCommand } from "../task/settings";
@@ -1008,6 +1010,20 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				reason: `Blocked by bash pattern: ${denied.rule.match}`,
 			};
 		}
+		// WS2 permission rules: an explicit deny is honoured before any pattern
+		// prompt/allow below, so a weaker project rule can never loosen it.
+		const permissionRules = getPermissionRules(cfgPermissionRules.get(this.session.settings));
+		const permissionDecision = evaluateBashRules(permissionRules, command);
+		if (permissionDecision.action === "deny") {
+			return {
+				tier: "exec",
+				override: true,
+				policy: "deny",
+				reason: permissionDecision.matched
+					? `Blocked by permission rule: ${permissionDecision.matched.match}`
+					: "Blocked by permission rule: dynamic bash command",
+			};
+		}
 		const prompted =
 			authorityDecision.kind === "prompt" ? authorityDecision : decision.kind === "prompt" ? decision : undefined;
 		if (prompted) {
@@ -1016,6 +1032,21 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				override: true,
 				policy: "prompt",
 				reason: `Prompt required by bash pattern: ${prompted.rule.match}`,
+			};
+		}
+		// WS2 `ask` must be resolved BEFORE the critical-pattern checks below: a
+		// bare critical override carries no policy, and yolo turns that into
+		// `allow` (tools/approval.ts). Only an explicit policy survives yolo, so
+		// asking first is what keeps a critical compound line with a WS2 ask rule
+		// from being allowed. `allow` still comes after the critical checks.
+		if (permissionDecision.action === "ask") {
+			return {
+				tier: "exec",
+				override: true,
+				policy: "prompt",
+				reason: permissionDecision.matched
+					? `Prompt required by permission rule: ${permissionDecision.matched.match}`
+					: "Prompt required by permission rule",
 			};
 		}
 		const singleArgvLine = analysis?.valid && analysis.single ? analysis.single.argv.join(" ") : undefined;
@@ -1035,6 +1066,7 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				}
 			}
 		}
+		if (permissionDecision.action === "allow") return { tier: "write", policy: "allow" };
 		if (decision.kind === "allow") return { tier: "write", policy: "allow" };
 		return "exec";
 	};
@@ -2195,7 +2227,7 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 		// mitigation, not a hard gate (see checkForbidReadBash).
 		const forbidReadBash = await checkForbidReadBash(
 			rawCommand,
-			this.session.settings.get("sandbox.forbidRead"),
+			cfgSandboxForbidRead.get(this.session.settings),
 		);
 		if (forbidReadBash.block) {
 			throw new ToolError(forbidReadBash.message ?? "Command blocked");
