@@ -33,6 +33,8 @@ import {
 	searchPathTier,
 	searchResultName,
 } from "./path-utils";
+import { cfgSandboxForbidRead } from "../exec/settings";
+import { isRawSelector } from "./read-selector";
 import { searchApprovalCacheTargets, searchApprovalDetails } from "./search-approval-targets";
 import { checkPathForbidden } from "../permission/forbid-read";
 import { ToolError } from "./tool-errors";
@@ -216,7 +218,7 @@ export class AstGrepTool implements AgentTool<typeof astGrepSchema, AstGrepToolD
 			if (multiTargets) forbidTargets.push(...multiTargets.map(target => target.basePath));
 			for (const forbidTarget of forbidTargets) {
 				const forbidError = await checkPathForbidden(
-					this.session.settings.get("sandbox.forbidRead"),
+					cfgSandboxForbidRead.get(this.session.settings),
 					forbidTarget,
 				);
 				if (forbidError) {
