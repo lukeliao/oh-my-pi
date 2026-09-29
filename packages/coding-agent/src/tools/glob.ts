@@ -14,6 +14,7 @@ import type { ToolSession } from ".";
 import { resolveToolTier } from "./approval";
 import { findHintVisible } from "./jfind";
 import { applyListLimit } from "./list-limit";
+import { cfgSandboxForbidRead } from "../exec/settings";
 import { checkPathForbidden } from "../permission/forbid-read";
 import {
 	assertNotFilesystemRoot,
@@ -303,7 +304,7 @@ export class GlobTool implements AgentTool<typeof findSchema, GlobToolDetails> {
 			assertNotFilesystemRoot(targets.map(target => target.searchPath));
 			for (const target of targets) {
 				const forbidError = await checkPathForbidden(
-					this.session.settings.get("sandbox.forbidRead"),
+					cfgSandboxForbidRead.get(this.session.settings),
 					target.searchPath,
 				);
 				if (forbidError) {

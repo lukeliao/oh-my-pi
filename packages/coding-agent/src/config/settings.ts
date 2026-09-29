@@ -2034,6 +2034,16 @@ export class Settings {
 		return "user";
 	}
 
+	/**
+	 * Get bash interceptor rules (typed accessor for complex array config).
+	 * `extraPatterns` are prepended: checkBashInterception returns the first
+	 * matching rule, so narrow extras can override broader built-in defaults
+	 * without copying the whole default rule set.
+	 */
+	getBashInterceptorRules(): BashInterceptorRule[] {
+		return [...cfgBashInterceptorExtraPatterns.get(this), ...cfgBashInterceptorPatterns.get(this)];
+	}
+
 	#modelRolesFromLayer(layer: RawSettings): Record<string, string> {
 		const value = getByPath(layer, ["modelRoles"]);
 		if (!isRecord(value)) return {};
