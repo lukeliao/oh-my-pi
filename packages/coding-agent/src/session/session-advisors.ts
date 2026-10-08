@@ -42,7 +42,7 @@ import { completeSimple, isUsageLimitOutcome, resolveModelServiceTier, streamSim
 import * as AIError from "@oh-my-pi/pi-ai/error";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
 import { modelsAreEqual } from "@oh-my-pi/pi-catalog/models";
-import { extractHttpStatusFromError, logger, prompt } from "@oh-my-pi/pi-utils";
+import { extractHttpStatusFromError, logger, parseFrontmatter, prompt } from "@oh-my-pi/pi-utils";
 import type { AdvisorConfig } from "../advisor/advisor-config-types";
 import {
 	ADVISOR_SYNC_BACKLOG_MODES,
@@ -82,6 +82,7 @@ import {
 import { AdvisorLoopGuard } from "../advisor/loop-guard";
 import { advisorTranscriptFilename } from "../advisor/transcript-names";
 import type * as Recorder from "../advisor/transcript-recorder";
+import { EXPRESSION_COMMUNICATION_SOURCE } from "../discovery/builtin-rules";
 import { evictStaleToolResults } from "../advisor/tool-result-eviction";
 import { cfgOffline } from "../config/auxiliary-model-policy";
 import type { ModelRegistry } from "../config/model-registry";
@@ -150,6 +151,7 @@ import { cfgCompaction, cfgContextPromotionEnabled } from "./context-settings";
 import { resolveModelCompactionSettings } from "./model-compaction-threshold";
 import { cfgProvidersOpenaiCodexDaybreak, cfgRetry, cfgTierAdvisor } from "./settings";
 
+const ADVISOR_EXPRESSION_PROMPT = parseFrontmatter(EXPRESSION_COMMUNICATION_SOURCE).body.trim();
 const ADVISOR_CODEX_SSE_MAX_ATTEMPTS = 1;
 
 /**
@@ -1414,7 +1416,12 @@ export class SessionAdvisors {
 				emissionGuard,
 			);
 
-			const systemPrompt = [prompt.render(advisorSystemPrompt, { max_notes_per_update: budgetPerUpdate })];
+			// `#advisorWatchdogPrompt` already carries WATCHDOG.md + YAML shared
+			// instructions; `config.instructions` adds this advisor's specialization.
+			const systemPrompt = [
+				prompt.render(advisorSystemPrompt, { max_notes_per_update: budgetPerUpdate }),
+				ADVISOR_EXPRESSION_PROMPT,
+			];
 			if (this.#advisorContextPrompt) systemPrompt.push(this.#advisorContextPrompt);
 			if (this.#advisorMemoryPrompt) systemPrompt.push(this.#advisorMemoryPrompt);
 			if (this.#advisorWatchdogPrompt) systemPrompt.push(this.#advisorWatchdogPrompt);
