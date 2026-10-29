@@ -70,6 +70,15 @@ describe("compound command interception", () => {
 		{ pattern: "^\\s*git\\s+commit\\b", tool: "commit", message: "Use the commit tool instead." },
 	];
 
+	it("blocks a standalone command", () => {
+		expect(checkBashInterception("git commit -m message", ["commit"], rules).block).toBe(true);
+	});
+
+	// A nudge rule fires only when the command IS that command. Blocking a single
+	// segment of a compound kills the whole line: measured 148 of 172 blocks were
+	// compound collateral against 14 standalone hits, with the other steps wasted.
+	// Refusal rules (`tool: "bash"`) keep scanning segments — see the build-discipline
+	// suite below.
 	it.each([
 		["git commit -m message", true],
 		["git add file && git commit -m message", true],
