@@ -912,8 +912,10 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				reason: `Blocked by bash pattern: ${denied.rule.match}`,
 			};
 		}
-		// WS2 permission rules: an explicit deny is honoured before any pattern
-		// prompt/allow below, so a weaker project rule can never loosen it.
+		// WS2 permission rules are evaluated only after the operator's pattern and
+		// authority deny above: a weaker WS2 rule must never loosen an operator
+		// deny. `ask` and `allow` are deferred to the points below so they can
+		// still lose to an operator prompt or critical pattern.
 		const permissionRules = getPermissionRules(cfgPermissionRules.get(this.session.settings));
 		const permissionDecision = evaluateBashRules(permissionRules, command);
 		if (permissionDecision.action === "deny") {
