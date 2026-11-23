@@ -38,7 +38,15 @@ These files differ from upstream and may conflict on rebase:
 
 ## Conflict resolution rules
 
-1. **`AGENTS.md`** → Always keep ours (`--theirs` in rebase). This is our workspace convention.
+1. **`AGENTS.md`** → 先测量再定，不要盲守"永远保留 fork 版"。测量 fork 副本是否真有 fork 专属内容：
+   ```bash
+   git show <fork-head>:AGENTS.md | jq -R -s 'split("\n") | map(select(test("semble|forbidRead|omp-packaging"; "i"))) | length'
+   ```
+   - 结果 > 0：整份保留 fork 版（`git checkout --theirs -- AGENTS.md`），这是工作区约定。
+   - 结果 = 0：fork 副本只是旧上游快照，取上游版（`--ours`），否则会把过期文档留给 agent。
+     2026-11-23 实测为 0（fork `e57cea6a326` 版是 2025 年代上游文档，无任何 fork 章节），
+     本轮取上游 `Development Rules`；核对命令 `git diff --exit-code origin/main HEAD -- AGENTS.md`。
+   同步结论：fork 自己的约定住在 `.omp/`（skills/agents/config/tools），靠 rebase 存活，不依赖 `AGENTS.md`。
 
 2. **`package.json`** → Keep upstream (`--ours` in rebase), except for our added scripts/build steps. Upstream's `catalog` field already covers `pi-catalog`/`pi-wire`/`snapcompact` version pins.
 
@@ -278,7 +286,7 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
 ## Hard lessons (2026-11-13, v18.20.0 merge)
 
 41. **18.19–18.20 上游做了一轮"提示词瘦身"**：默认系统提示精简、`read` 的格式选择器与 URI
-    子路径语法改为按需读（`xd://read/sources`、`xd://read/urls`）、`task` 描述只留交付规则
+    子路径语法改为按需读（`help://read/sources`、`help://read/urls`；19.1.0 前写作 `xd://`）、`task` 描述只留交付规则
     （`proc://`/`job` 过期/`write agent://` 参考随首次 spawn 结果下发）。本轮冲突与解法：
     - `system-prompt.ts`：上游引入 `promptContextFiles`（closeCodeFence 后），我们的 OKF 归一化
       与 backlinks 一律作用在 `promptContextFiles` 上（`normalizeContextFilesForPrompt(promptContextFiles)`、
@@ -329,6 +337,37 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
     改为"前置"**；新增 `bash.allowedEnvVars` 与 per-rule `env`。我们的 fleet config 未使用
     这些键，但写规则文档时要按"前置"语义描述（`docs/tools/bash.md` 本轮已按上游改写合并）。
 
+## Hard lessons (2026-11-23, v19.1.0 merge)
+
+49. **19.1.0 用 tool commands 取代 `xd://` 设备（大版本破坏变更）**：discoverable 的内置与
+    自定义工具不再挂 `xd://`，而是装成 bash 裸命令（`<tool> --help`、`<tool> <args>`），
+    eval 里仍可走 `tool.<name>` bridge；设置 `tools.xdev*` 改名 `tools.commands`/
+    `commandDocs`/`commandInline`/`commandNotices`（默认 `commands: true`、`commandDocs:
+    catalog`）；文档主题 `xd://<tool>/<topic>` → `help://<tool>/<topic>`；`resolve`/`reject`/
+    `propose`/`report_issue` 变成命令。**自定义工具适配层把缺省 `loadMode` 归一为
+    `discoverable`**：我们 8 个 semble 工具里没有 `essential` 标记的 6 个从此是 bash 命令，
+    只有 `semble_search`/`semble_deps`（L1 标记）继续是一等工具。agent 用法写
+    `semble_tree --help` / `semble_tree path=. max_depth=1`，不要再写 `write xd://semble_*`。
+    `bash.ts`：`#interception` 新增 `startsWithToolCommand` 跳过（纯 tool-command 行不触发
+    规则），`approval()` 对纯 tool-command 行返回 `read`，位置在 WS2 ask 之后、allow 之前。
+50. **19.0.0 的其他破坏变更**：`artifact://N` → `local://N.log`（旧会话链接不迁移）；
+    `session.handoff(focus)` → `session.compact(focus, {mode:"handoff"})`；后台进程收敛到
+    每用户单一 daemon（旧 daemon 不接管；`omp ps` 去掉 `--global`，`--json` 变
+    `{daemon, reports}`，dsm 句柄不再带 `?project=`）；SDK 的 MCP transport/tool-cache 导出
+    删除，MCP 走 daemon（`mcp.shared`、`mcp.idleStopMinutes`）；`tui.completeScrollback` 删除。
+    我们 `.omp/` 与四机 config 均未使用这些键（本轮已核），无需迁移数据。
+51. **重放老 fork commit 会重造旧 CHANGELOG**：`2a9ce3fd114`（bash interceptor）的补丁把 fork
+    18.13.2 及更早的整段 changelog 追加到上游 archive 指针之后（+3,535 行）。解法：
+    `git checkout origin/main -- packages/coding-agent/CHANGELOG.md` 后单独提交
+    "drop stale fork-era changelog block"。下次 rebase 后先跑
+    `git diff --stat origin/main..HEAD -- packages/coding-agent/CHANGELOG.md`，非空即查。
+52. **hub 遗留测试要删，不要恢复实现**（lesson 16 的执行面）：上游 18.4 已删 `hub`，但 fork
+    `da5922d4b6e` 重放时把 `healMissingHubStartOp` + `describe("hub start op heal")` 带回；
+    `tools/` 下已无 hub 定义，强加 `op:"start"` 还会误伤同名自定义工具的参数。解法：删
+    `describe` 块、不恢复 validation 代码；重放后
+    `grep -n 'healMissingHubStartOp|hub start op heal' packages` 必须为空。判断"测试红了"之前
+    先确认被测实现是否还是现行功能。
+
 ## Procedure
 
 ### Phase 1: Fetch & Assess（一条命令）
@@ -339,7 +378,7 @@ cd ~/workspace/act_ai_product/agents_harness/oh-my-pi
 ```
 
 输出：待合 commit 数、最新上游 tag、冲突风险文件清单（我们定制且上游也改动的文件）。
-风险清单为空或只有 `AGENTS.md`（冲突规则固定保留 ours）时，rebase 可放心进行。
+风险清单为空或只有 `AGENTS.md`（按冲突规则 1 先测量 fork 专属行数再定）时，rebase 可放心进行。
 有其它风险文件时，先 `git diff <merge_base>..origin/main -- <file>` 逐个评估再进入 Phase 2。
 
 ### Phase 2: Rebase
