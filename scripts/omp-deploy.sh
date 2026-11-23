@@ -87,6 +87,19 @@ for host in local "${REMOTES[@]}"; do
 	check_host "$host" "$host"
 done
 
+# The bundle's install.sh copies `tools/semble-rs/index.ts` verbatim, so every
+# deploy re-arms the two `L1-experiment` markers (treatment group) on control
+# machines too. Opt in to restore the grouping after the deploy:
+#   OMP_DEPLOY_CONTROL_HOSTS="cnp6s desktop" ./scripts/omp-deploy.sh <bundle>
+if [ -n "${OMP_DEPLOY_CONTROL_HOSTS:-}" ]; then
+	echo "[3.5/4] restoring the L1 control grouping on: $OMP_DEPLOY_CONTROL_HOSTS"
+	read -r -a control_hosts <<<"$OMP_DEPLOY_CONTROL_HOSTS"
+	SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+	"$SCRIPT_DIR/semble-l1-control.sh" "${control_hosts[@]}" || {
+		echo "warning: control grouping restore FAILED — check markers on ${control_hosts[*]}" >&2
+	}
+fi
+
 echo "[4/4] done"
 if [ "$fail" -ne 0 ]; then
 	echo "version mismatch detected — fix the missing/incorrect machine before proceeding" >&2

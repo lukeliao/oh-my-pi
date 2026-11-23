@@ -66,3 +66,14 @@ PY
 - 处理组达标、对照组不达标 → 入口降级成立，L1 全量推广，再评估 L2（触发规则）。
 - 两组都不变 → 入口不是瓶颈，撤销 L1，转 L2 + L4（触发规则/子代理注入）。
 - 处理组上升但 read+grep token 也上升 → 工具被滥用（拿到答案仍重复搜索），先修触发条件再推广。
+
+## 2026-11-23 更新（v19.1.0 部署）
+
+- 19.1.0 用 tool commands 取代 `xd://`：**对照组不再是被降级的 `xd://` 设备，而是 bash
+  工具命令**（`semble_search …` / `semble_search --help`）。处理组仍是 `loadMode: "essential"`
+  的一等工具。比较的仍是"入口是否一等"，但对照臂形态已变，跨 19.1.0 前后混算采用率会混淆变量。
+- 本次部署后 `install.sh` 把带 2 条 `L1-experiment` 标记的 `index.ts` 复制到所有机器；
+  已用 `scripts/semble-l1-control.sh cnp6s desktop` 恢复对照组（各 strip 2 行，1089 行，
+  factory+savings 完好）。当前分组：local=2（处理），cnp6s=0、desktop=0（对照），ser9 离线待补。
+- 后续每次部署用 `OMP_DEPLOY_CONTROL_HOSTS="cnp6s desktop" ./scripts/omp-deploy.sh <bundle>`
+  自动恢复；只跑部署不会恢复。
