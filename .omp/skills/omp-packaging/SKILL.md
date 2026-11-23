@@ -44,7 +44,7 @@ Build a host-native omp bundle that ships the 9 `semble_*` custom tools (`semble
 | `$PREFIX/omp` | Symlink to bundle's `bin/omp` wrapper |
 | `$AGENT_DIR/tools/semble-rs/index.ts` | 9 custom tools |
 | `$AGENT_DIR/skills/<name>/SKILL.md` | All repo-level skills from `.omp/skills/` (omp-packaging, omp-upstream-merge, ...) installed user-level, available from any cwd |
-| `$AGENT_DIR/config.yml` | `tools.xdev: true` (default since v17; custom tools mount under `xd://`)
+| `$AGENT_DIR/config.yml` | `tools.commands: true`（19.1.0 起的键名，默认开；discoverable 的自定义工具在 bash 里以裸命令 `<tool> args` / `<tool> --help` 调用，`loadMode: "essential"` 的 `semble_search`/`semble_deps` 仍是一等工具）
 | `~/.omp/cache/fastembed-runtime/<version-key>/` | Pre-seeded mnemopi embedding runtime (fastembed + onnxruntime-node); copied for each missing version-key, avoids first-use network install that can stall the agent |
 | `~/.omp/cache/fastembed/<model>/` | Pre-seeded mnemopi embedding model weights (`model_optimized.onnx` + config/tokenizer sidecars); avoids first-use HuggingFace download that can stall the agent |
 
@@ -76,7 +76,7 @@ cnp6s / ser9 / desktop, runs `install.sh --force` there, then verifies versions.
 ## Windows MSI distribution (since 2026-08-29)
 
 Build a per-user Windows installer (`.msi`, no admin) containing the fork
-exe, `semble_rs.exe`, the model, xd:// tools, and bundled skills:
+exe, `semble_rs.exe`, the model, tool commands, and bundled skills:
 
 ```bash
 # 1. Cross-compile the exe (needs pi_natives.win32-x64-baseline.node — see below)

@@ -5,7 +5,8 @@
 # WHY: L1 marks `semble_search` + `semble_deps` as top-level tools. The bundle
 # ships that file to every workstation via install.sh; this script strips the two
 # marked lines on control machines so they run the same binary/wrapper/prompts but
-# keep the pre-L1 presentation (both tools stay behind xd://).
+# keep the pre-L1 presentation (both tools stay discoverable: under 19.1.0 that
+# means bash tool commands, `<tool> args` / `<tool> --help`).
 #
 # SAFETY (learned the hard way, 2026-10-26): the first version shipped only a
 # function definition over ssh and `$MARKER` expanded empty remotely, so
