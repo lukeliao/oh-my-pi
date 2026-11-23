@@ -66,7 +66,17 @@ cnp6s / ser9 / desktop, runs `install.sh --force` there, then verifies versions.
   any bundle a live process still maps (`pgrep -f "omp-bundles/<n>/lib/omp"`) and
   deletes the rest; `OMP_DEPLOY_PRUNE=0` opts out.
 - `OMP_DEPLOY_REMOTES="hostA hostB"` deploys a subset (e.g. a machine is offline) —
-  call out the skipped host in the report and deploy it once it is back.
+  call out the skipped host in the report and deploy it once it is back. An **empty**
+  value falls back to the default four-host list (2026-11-23: passing `""` re-ran a
+  full deploy and died on the offline host, re-arming control markers on cnp6s).
+- **L1 experiment grouping must be restored after every deploy.** `install.sh` copies
+  `tools/semble-rs/index.ts` verbatim, markers included, so all machines come back as
+  treatment. For control machines use
+  `OMP_DEPLOY_CONTROL_HOSTS="cnp6s desktop" ./scripts/omp-deploy.sh <bundle>`
+  (runs `scripts/semble-l1-control.sh` after the version check, idempotent: re-run
+  reports `stripped=0`). Verify: treatment `local` = 2 marker lines, controls = 0.
+  Since 19.1.0 the control arm is a bash tool command (`semble_search …`) rather than
+  an `xd://` device — record that semantic change with any adoption comparison.
 
 ## Do not do
 
