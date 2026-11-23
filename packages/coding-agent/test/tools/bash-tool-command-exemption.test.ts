@@ -56,6 +56,12 @@ function decisionOf(tool: BashTool, command: string): Decision {
 }
 
 describe("bash tool-command interception exemption", () => {
+	it("blocks the denied command on its own", () => {
+		const decision = decisionOf(makeTool(), `${DENIED} run`);
+		expect(decision.policy).toBe("deny");
+		expect(decision.reason).toContain("release skill");
+	});
+
 	it("lets a line made only of tool commands reach the tool", () => {
 		const decision = decisionOf(makeTool(), `${TOOL_COMMAND} path=. max_depth=1`);
 		expect(decision.policy).not.toBe("deny");
