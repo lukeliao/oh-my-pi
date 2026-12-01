@@ -15,11 +15,12 @@ Build a host-native omp bundle that ships the 9 `semble_*` custom tools (`semble
    ```bash
    bun scripts/build-semble-omp-package.ts --model-path "$SEMBLE_MODEL_PATH"
    ```
-   Step 3 builds natives via `bazel-natives host` and then calls `ensureBaselineNative()`: the
-   embed step rejects a `pi_natives.linux-x64-baseline.node` whose
-   `PI_NATIVES_VERSION_STAMP:<ver>` does not match, so the script itself builds the baseline
-   variant (`bazel-natives.ts linux-x64-baseline`, ~10 min cold, needs proxy) whenever the
-   version was bumped. Before/after any build, check that `packages/utils/package.json` is
+   Step 3 builds natives via `bazel-natives host` (`pi_natives.linux-x64.node`). Since 19.4
+   linux-x64 ships a **single** addon — the old `-baseline`/`-modern` variants and the
+   `ensureBaselineNative()` step are gone. The addon must carry
+   `PI_NATIVES_VERSION_STAMP:<ver>`; rebuild with
+   `bun scripts/bazel-natives.ts linux-x64 --dest packages/natives/native` (~7 min cold) after a
+   version bump. Before/after any build, check that `packages/utils/package.json` is
    unmodified — a failed step 4 leaves it rewritten with the custom version.
 4. The bundle lands in `~/.local/share/omp-bundles/omp-*-linux-x64/` (default; override with `--out-dir`). `<bundle>/VERSION` holds the version — three machines keep their own `~/.local/share/omp-bundles/` after deploy.
 5. On the target machine, run `./install.sh --force`.
@@ -89,7 +90,7 @@ Build a per-user Windows installer (`.msi`, no admin) containing the fork
 exe, `semble_rs.exe`, the model, tool commands, and bundled skills:
 
 ```bash
-# 1. Cross-compile the exe (needs pi_natives.win32-x64-baseline.node — see below)
+# 1. Cross-compile the exe (needs pi_natives.win32-x64.node — see below)
 CROSS_TARGET=windows-x64 bun --cwd=packages/coding-agent run build
 # 2. Build the MSI (stages tools/skills/model from a linux bundle, cross-builds semble_rs.exe)
 bash scripts/ci-build-msi.sh 18.0.10 \
@@ -99,7 +100,7 @@ bash scripts/ci-build-msi.sh 18.0.10 \
 ```
 
 - Requires `wixl >= 0.105` (Environment support): `micromamba create -y -p ~/.local/msitools-env -c conda-forge 'msitools=0.106'`; script auto-prefers that prefix. Also: `gcc-mingw-w64-x86-64` + `rustup target add x86_64-pc-windows-gnu` (stable; the repo's rust-toolchain.toml would otherwise poison the cross build).
-- The win32 pi_natives addon is cross-built from Linux via bazel: `bun scripts/bazel-natives.ts win32-x64-baseline`. Bazel downloads the LLVM/MSVC toolchain — set `HTTPS_PROXY` if GitHub release assets stall, and keep `~/.bazelrc` `startup --output_user_root` on a roomy disk.
+- The win32 pi_natives addon is cross-built from Linux via bazel: `bun scripts/bazel-natives.ts win32-x64`. Bazel downloads the LLVM/MSVC toolchain — set `HTTPS_PROXY` if GitHub release assets stall, and keep `~/.bazelrc` `startup --output_user_root` on a roomy disk.
 - The exe component uses REGISTRY keypaths (not file keypaths): unversioned-file costing skips identical existing exes and the upgrade uninstall then deletes them, leaving no exe. Do not switch back to file keypaths.
 - Model is pinned in-repo via git-lfs (`resources/models/potion-code-16M-v2`); CI checks out with `lfs: true` and asserts the safetensors is not an LFS pointer.
 - Validated live 2026-08-29 on real Windows (desktop WSL2 host): install / upgrade 18.0.10→18.0.11 (single product, exe recopied) / uninstall (files, env vars, PATH fragment all removed).
