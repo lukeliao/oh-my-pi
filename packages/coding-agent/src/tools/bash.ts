@@ -860,10 +860,6 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				reason: (interception.message ?? "Command blocked").replace(/^Blocked:\s*/u, ""),
 			};
 		}
-		// A line made only of tool commands runs no program: its text is tool arguments, so
-		// `bash.patterns` and critical patterns would only match data. Each tool command passes
-		// its own approval when it runs; the line itself only reads.
-		if (isToolCommandLine(command, toolCommands)) return "read";
 		const { session: policy, authority } = this.#patternPolicies();
 		// WS2 rules are computed before the no-prompt fast path: a WS2 `ask` must
 		// still prompt in yolo modes, and a WS2 `deny` must still refuse.
@@ -979,6 +975,11 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				}
 			}
 		}
+		// A line made only of tool commands runs no program: its text is tool arguments, so
+		// `bash.patterns` and critical patterns would only match data. Each tool command passes
+		// its own approval when it runs; the line itself only reads. Explicit WS2 deny/ask and
+		// operator rules above still win.
+		if (isToolCommandLine(command, toolCommands)) return "read";
 		if (permissionDecision.action === "allow") return { tier: "write", policy: "allow" };
 		if (decision.kind === "allow") return { tier: "write", policy: "allow" };
 		return "exec";

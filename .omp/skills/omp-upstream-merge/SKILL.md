@@ -407,6 +407,12 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
 61. **CHANGELOG 再次被旧 commit 追加重放**（本轮 +456 行，18.18.1 及更早）：重放后跑
    `git diff --stat origin/main..HEAD -- packages/coding-agent/CHANGELOG.md`，非空即
    `git checkout origin/main --` 该文件。
+62. **yolo 快速路径不能排除 WS2 deny**：`BashTool.approval` 在
+   `query.prompts === false && bash.patterns 为空` 时返回裸 `"exec"`，
+   `tools/approval.ts` 在 yolo 下把裸 exec 解析成 **allow** —— 所以快速路径只允许在
+   `permissionDecision.action === undefined` 时生效；`deny`/`ask` 必须落到后面的显式块。
+   回归：`test/tools/bash-approval-precedence.test.ts` 的
+   "denies a WS2 deny rule under yolo without any bash.patterns rule"（先红后绿）。
 
 ## Procedure
 
