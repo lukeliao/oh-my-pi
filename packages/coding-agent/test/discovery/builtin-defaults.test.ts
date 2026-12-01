@@ -305,6 +305,9 @@ describe("builtin-defaults rule provider", () => {
 		expect(new Set(rules.map(r => r.name)).size).toBe(rules.length);
 		for (const rule of rules) {
 			expect(rule._source.provider, rule.name).toBe(BUILTIN_DEFAULTS_PROVIDER_ID);
+			// `expression-communication` is a prompt-only standing rule (injected into the
+			// executor and advisor system prompts), not a TTSR condition rule.
+			if (rule.name === "expression-communication") continue;
 			expect((rule.condition?.length ?? 0) + (rule.astCondition?.length ?? 0), rule.name).toBeGreaterThan(0);
 			expect(rule.scope?.length, rule.name).toBeGreaterThan(0);
 			expect(rule.interruptMode, rule.name).toBe("never");

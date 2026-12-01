@@ -9,7 +9,7 @@ import { ExtensionToolWrapper } from "@oh-my-pi/pi-coding-agent/extensibility/ex
 import type { Tool, ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
 import { BashTool, type BashToolInput } from "@oh-my-pi/pi-coding-agent/tools/bash";
 import { checkBashInterception } from "@oh-my-pi/pi-coding-agent/tools/bash-interceptor";
-import { ToolError } from "@oh-my-pi/pi-tui/tools/tool-errors";
+import { ToolError } from "@oh-my-pi/pi-coding-agent/tools/tool-errors";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
@@ -121,11 +121,11 @@ describe("compound command interception", () => {
 	// suite below.
 	it.each([
 		["git commit -m message", true],
-		["git add file && git commit -m message", true],
-		["git add file; git commit -m message", true],
-		["git add file || git commit -m message", true],
-		["git add file & git commit -m message", true],
-		["git add file\ngit commit -m message", true],
+		["git add file && git commit -m message", false],
+		["git add file; git commit -m message", false],
+		["git add file || git commit -m message", false],
+		["git add file & git commit -m message", false],
+		["git add file\ngit commit -m message", false],
 		// A downstream pipe stage reads the previous stage's stdout; the dedicated tool cannot replace it.
 		["git add file | git commit -m message", false],
 		['GIT_AUTHOR_EMAIL="a@example.com" GIT_AUTHOR_NAME=Dev git commit -m message', true],
@@ -138,7 +138,7 @@ describe("compound command interception", () => {
 		["echo hi >|git commit -m message", false],
 		["echo hi >&git commit -m message", false],
 		["echo hi <&3 git commit -m message", false],
-		["echo hi <&3 && git commit -m message", true],
+		["echo hi <&3 && git commit -m message", false],
 		// Unsupported shell syntax adds no matches.
 		['echo "$(git commit -m message)"', false],
 		["echo `git commit -m message`", false],
@@ -151,11 +151,14 @@ describe("compound command interception", () => {
 		expect(checkBashInterception(command, ["commit"], rules).block).toBe(blocked);
 	});
 
-	it("keeps matching a rule written for the complete original input", () => {
+	it("never nudges on a compound line, even when the pattern matches the whole line", () => {
 		const completeInputRule = [{ ...rules[0], pattern: "^git add file && git commit" }];
 		expect(checkBashInterception("git add file && git commit -m message", ["commit"], completeInputRule).block).toBe(
-			true,
+			false,
 		);
+		// A refusal rule (`tool: "bash"`) keeps scanning segments: the whole line must not run.
+		const refusal = [{ ...completeInputRule[0], tool: "bash" }];
+		expect(checkBashInterception("git add file && git commit -m message", ["bash"], refusal).block).toBe(true);
 	});
 
 	it("judges compound-ness on the original command, not the stripped one", () => {
@@ -200,7 +203,7 @@ describe("default rules", () => {
 		["echo x 2>err.log", undefined],
 		["echo x 2>>err.log", undefined],
 		["echo x 2>&1 && ls > listing.txt", undefined],
-		["ls; echo hi > out.txt", "write"],
+		["ls; echo hi > out.txt", undefined],
 		["echo hi 1> out.txt", "write"],
 		["echo hi &> out.txt", "write"],
 		["echo hi 2>err.txt > out.txt", "write"],
@@ -242,12 +245,12 @@ describe("default rules", () => {
 		// grep: standalone and first-stage searches block; stdin consumers do not.
 		["grep pattern path", "grep"],
 		["rg pattern src", "grep"],
-		["grep x file | wc -l", "grep"],
+		["grep x file | wc -l", undefined],
 		["printf 'x\\n' | grep x", undefined],
 		["tr -d '\\r' < input.log | grep -v '^ *foo'", undefined],
 		["printf 'x\\n' |\n # filter\n grep x", undefined],
 		["printf 'x\\n' |& grep x", undefined],
-		["printf log | tr a b && grep err file", "grep"],
+		["printf log | tr a b && grep err file", undefined],
 		// Long-running commands go to named bash service mode; finite ones pass.
 		["bun run dev", "bash"],
 		["vite --host 0.0.0.0", "bash"],

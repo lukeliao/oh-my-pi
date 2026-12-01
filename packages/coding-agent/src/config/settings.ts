@@ -59,7 +59,12 @@ import {
 // Registers every setting before any instance is read (definitions live next to their domains).
 import "./all-settings";
 import { cfgDisabledProviders, cfgModelRoles, cfgModelRoleStorage } from "./model-settings";
-import { cfgShellPath } from "../exec/settings";
+import {
+	type BashInterceptorRule,
+	cfgBashInterceptorExtraPatterns,
+	cfgBashInterceptorPatterns,
+	cfgShellPath,
+} from "../exec/settings";
 import { isLightTheme } from "../ui/theme/service";
 
 // ═══════════════════════════════════════════════════════════════════════════

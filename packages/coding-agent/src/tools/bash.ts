@@ -76,6 +76,7 @@ import { hostCommandUrls, urlBacking } from "./bash-host-urls";
 import { bashInterception, checkForbidReadBash, isToolCommandLine } from "./bash-interceptor";
 import { rewriteGitWorktreeAdd } from "./bash-worktree-rewrite";
 import { canUseInteractiveBashPty } from "./bash-pty-selection";
+import { evaluateBashRules, getPermissionRules } from "../permission/rules";
 import { invalidateGithubCacheForBashCommand, invalidateGithubCacheForBashResult } from "./gh-cache-invalidation";
 import { serviceLogs, startService, type ServiceReady } from "../launch/services";
 import { O2CTL_COMMAND, runO2ctlCommand } from "../o2ctl";
@@ -864,9 +865,19 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 		// its own approval when it runs; the line itself only reads.
 		if (isToolCommandLine(command, toolCommands)) return "read";
 		const { session: policy, authority } = this.#patternPolicies();
+		// WS2 rules are computed before the no-prompt fast path: a WS2 `ask` must
+		// still prompt in yolo modes, and a WS2 `deny` must still refuse.
+		const permissionRules = getPermissionRules(cfgPermissionRules.get(this.session.settings));
+		const permissionDecision = evaluateBashRules(permissionRules, command);
 		// Without `bash.patterns` rules the native analysis only feeds critical-command prompts,
-		// which a caller that cannot prompt (yolo, tier-only reads) never shows.
-		if (query?.prompts === false && policy.rules.length === 0 && authority.rules.length === 0) {
+		// which a caller that cannot prompt (yolo, tier-only reads) never shows — unless a WS2
+		// rule asks for one.
+		if (
+			query?.prompts === false &&
+			policy.rules.length === 0 &&
+			authority.rules.length === 0 &&
+			permissionDecision.action !== "ask"
+		) {
 			return "exec";
 		}
 		const allowCompound = cfgBashAllowCompoundCommands.get(this.session.settings);
@@ -912,12 +923,10 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				reason: `Blocked by bash pattern: ${denied.rule.match}`,
 			};
 		}
-		// WS2 permission rules are evaluated only after the operator's pattern and
-		// authority deny above: a weaker WS2 rule must never loosen an operator
-		// deny. `ask` and `allow` are deferred to the points below so they can
-		// still lose to an operator prompt or critical pattern.
-		const permissionRules = getPermissionRules(cfgPermissionRules.get(this.session.settings));
-		const permissionDecision = evaluateBashRules(permissionRules, command);
+		// WS2 permission rules were evaluated above, before the operator pattern
+		// deny: a weaker WS2 rule must never loosen an operator deny. `ask` and
+		// `allow` are deferred to the points below so they can still lose to an
+		// operator prompt or critical pattern.
 		if (permissionDecision.action === "deny") {
 			return {
 				tier: "exec",

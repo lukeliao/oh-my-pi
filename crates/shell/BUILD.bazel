@@ -27,7 +27,7 @@ rust_library(
     aliases = aliases(),
     compile_data = glob([
         "src/minimizer/filters/fixtures/**",
-        "src/process/*.txt",
+        "src/bash/*.txt",
         # The Windows console's terminfo entry (`terminfo_db.rs` `include_bytes!`).
         "src/bash/vm/zsh/terminfo/*",
     ]),

@@ -78,8 +78,9 @@ export async function runEvalShell(args: unknown, options: EvalShellBridgeOption
 		new Set(names),
 	);
 	if (interception) {
-		options.emitStatus?.({ op: "run", cmd: command, code: 1, output: interception, hasError: true });
-		return { output: interception, exitCode: 1 };
+		const message = interception.message ?? "Command blocked";
+		options.emitStatus?.({ op: "run", cmd: command, code: 1, output: message, hasError: true });
+		return { output: message, exitCode: 1 };
 	}
 	const commands =
 		names.length === 0
