@@ -861,13 +861,41 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 			};
 		}
 		const { session: policy, authority } = this.#patternPolicies();
-		// WS2 rules are computed before the no-prompt fast path: a WS2 `ask` must
-		// still prompt in yolo modes, and a WS2 `deny` must still refuse.
+		// WS2 rules are evaluated before patterns and the no-prompt fast path: an
+		// explicit WS2 `deny` or `ask` must hold in yolo modes and ahead of the
+		// pure tool-command read shortcut.
 		const permissionRules = getPermissionRules(cfgPermissionRules.get(this.session.settings));
 		const permissionDecision = evaluateBashRules(permissionRules, command);
-		// Without `bash.patterns` rules the native analysis only feeds critical-command prompts,
-		// which a caller that cannot prompt (yolo, tier-only reads) never shows — unless a WS2
-		// rule asks for one.
+		if (permissionDecision.action === "deny") {
+			return {
+				tier: "exec",
+				override: true,
+				policy: "deny",
+				reason: permissionDecision.matched
+					? `Blocked by permission rule: ${permissionDecision.matched.match}`
+					: "Blocked by permission rule: dynamic bash command",
+			};
+		}
+		// A line made only of tool commands runs no program: its text is tool arguments, so
+		// `bash.patterns` and critical patterns would only match data. Explicit WS2 deny/ask
+		// above still win; each tool command passes its own approval when it runs, and the
+		// line itself only reads (this also keeps `resolveToolTier`, which always asks with
+		// `prompts: false`, from demanding an exec approval for the dispatch line).
+		if (isToolCommandLine(command, toolCommands)) {
+			if (permissionDecision.action === "ask") {
+				return {
+					tier: "exec",
+					override: true,
+					policy: "prompt",
+					reason: permissionDecision.matched
+						? `Prompt required by permission rule: ${permissionDecision.matched.match}`
+						: "Prompt required by permission rule",
+				};
+			}
+			return "read";
+		}
+		// Without `bash.patterns` rules the native analysis only feeds critical-command
+		// prompts, which a caller that cannot prompt (yolo, tier-only reads) never shows.
 		if (
 			query?.prompts === false &&
 			policy.rules.length === 0 &&
@@ -919,20 +947,6 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				reason: `Blocked by bash pattern: ${denied.rule.match}`,
 			};
 		}
-		// WS2 permission rules were evaluated above, before the operator pattern
-		// deny: a weaker WS2 rule must never loosen an operator deny. `ask` and
-		// `allow` are deferred to the points below so they can still lose to an
-		// operator prompt or critical pattern.
-		if (permissionDecision.action === "deny") {
-			return {
-				tier: "exec",
-				override: true,
-				policy: "deny",
-				reason: permissionDecision.matched
-					? `Blocked by permission rule: ${permissionDecision.matched.match}`
-					: "Blocked by permission rule: dynamic bash command",
-			};
-		}
 		const prompted =
 			authorityDecision.kind === "prompt" ? authorityDecision : decision.kind === "prompt" ? decision : undefined;
 		if (prompted) {
@@ -975,11 +989,6 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				}
 			}
 		}
-		// A line made only of tool commands runs no program: its text is tool arguments, so
-		// `bash.patterns` and critical patterns would only match data. Each tool command passes
-		// its own approval when it runs; the line itself only reads. Explicit WS2 deny/ask and
-		// operator rules above still win.
-		if (isToolCommandLine(command, toolCommands)) return "read";
 		if (permissionDecision.action === "allow") return { tier: "write", policy: "allow" };
 		if (decision.kind === "allow") return { tier: "write", policy: "allow" };
 		return "exec";
