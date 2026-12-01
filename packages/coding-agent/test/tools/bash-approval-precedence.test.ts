@@ -104,4 +104,15 @@ describe("WS2 ask vs critical patterns under yolo", () => {
 		const resolved = resolveApproval(tool, { command: "rm -rf /" }, "yolo");
 		expect(resolved.policy).toBe("prompt");
 	});
+
+	it("denies a WS2 deny rule under yolo without any bash.patterns rule", () => {
+		// The yolo no-prompt fast path must not swallow an explicit WS2 deny: a bare
+		// `exec` there resolves to `allow` (tools/approval.ts), so the deny block has
+		// to run first.
+		const denyOnly = { match: "Bash(fakecmd:*)", action: "deny" as const };
+		const tool = makeTool({ "tools.approvalMode": "yolo", "permission.rules": [denyOnly] });
+		expect(decisionOf(tool, "fakecmd --harmless").policy).toBe("deny");
+		const resolved = resolveApproval(tool, { command: "fakecmd --harmless" }, "yolo");
+		expect(resolved.policy).toBe("deny");
+	});
 });

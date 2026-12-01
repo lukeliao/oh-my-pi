@@ -876,7 +876,7 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 			query?.prompts === false &&
 			policy.rules.length === 0 &&
 			authority.rules.length === 0 &&
-			permissionDecision.action !== "ask"
+			permissionDecision.action === undefined
 		) {
 			return "exec";
 		}
