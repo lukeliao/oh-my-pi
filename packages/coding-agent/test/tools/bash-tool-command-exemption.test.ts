@@ -14,7 +14,7 @@ import type { ToolCommandState } from "@oh-my-pi/pi-coding-agent/tools/tool-comm
 const TOOL_COMMAND = "semble_tree";
 const DENIED = "mydeploy";
 
-function makeTool(): BashTool {
+function makeTool(extra: Record<string, unknown> = {}): BashTool {
 	const toolCommands: ToolCommandState = {
 		tools: new Map(),
 		mountedNames: new Set([TOOL_COMMAND]),
@@ -38,6 +38,7 @@ function makeTool(): BashTool {
 					policyKey: "release",
 				},
 			],
+			...extra,
 		}),
 		toolCommands,
 		isToolActive: (name: string) => name === "bash",
@@ -72,5 +73,25 @@ describe("bash tool-command interception exemption", () => {
 		const decision = decisionOf(makeTool(), `${TOOL_COMMAND} path=. && ${DENIED} run`);
 		expect(decision.policy).toBe("deny");
 		expect(decision.reason).toContain("release skill");
+	});
+});
+
+describe("WS2 rules vs pure tool-command lines", () => {
+	it("lets a pure tool-command line read when no rule applies", () => {
+		expect(decisionOf(makeTool(), `${TOOL_COMMAND} path=.`).tier).toBe("read");
+	});
+
+	it("keeps an explicit WS2 deny ahead of the pure-line read", () => {
+		const tool = makeTool({
+			"permission.rules": [{ match: `Bash(${TOOL_COMMAND}:*)`, action: "deny" }],
+		});
+		expect(decisionOf(tool, `${TOOL_COMMAND} path=.`).policy).toBe("deny");
+	});
+
+	it("keeps an explicit WS2 ask ahead of the pure-line read", () => {
+		const tool = makeTool({
+			"permission.rules": [{ match: `Bash(${TOOL_COMMAND}:*)`, action: "ask" }],
+		});
+		expect(decisionOf(tool, `${TOOL_COMMAND} path=.`).policy).toBe("prompt");
 	});
 });
