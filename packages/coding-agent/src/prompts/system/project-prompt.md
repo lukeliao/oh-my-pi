@@ -10,7 +10,7 @@
 <repo-rules>
 MUST follow these context files for all tasks:
 {% for context_file in contextFiles %}
-<file path="{{ context_file.path }}"{% if context_file.frontmatter.type %} type="{{ context_file.frontmatter.type }}"{% endif %}{% if context_file.frontmatter.tags %} tags="{{ context_file.frontmatter.tags }}"{% endif %}{% if context_file.frontmatter.status %} status="{{ context_file.frontmatter.status }}"{% endif %}{% if context_file.frontmatter.milestone %} milestone="{{ context_file.frontmatter.milestone }}"{% endif %}{% if context_file.frontmatter.validation %} validation="{{ context_file.frontmatter.validation }}"{% endif %}{% if context_file.frontmatter.decision_level %} decision_level="{{ context_file.frontmatter.decision_level }}"{% endif %}{% if context_file.frontmatter.resource %} resource="{{ context_file.frontmatter.resource }}"{% endif %}>
+<file path="{{ context_file.path }}"{% if context_file.frontmatter.type %} type="{{ context_file.frontmatter.type }}"{% endif %}{% if context_file.frontmatter.tags %} tags="{{ context_file.frontmatter.tags | join(",") }}"{% endif %}{% if context_file.frontmatter.status %} status="{{ context_file.frontmatter.status }}"{% endif %}{% if context_file.frontmatter.milestone %} milestone="{{ context_file.frontmatter.milestone }}"{% endif %}{% if context_file.frontmatter.validation %} validation="{{ context_file.frontmatter.validation }}"{% endif %}{% if context_file.frontmatter.decision_level %} decision_level="{{ context_file.frontmatter.decision_level }}"{% endif %}{% if context_file.frontmatter.resource %} resource="{{ context_file.frontmatter.resource }}"{% endif %}>
 {{ context_file.content }}
 </file>
 {% endfor %}

@@ -91,21 +91,6 @@ function blockedResult(rule: BashInterceptorRule, originalCommand: string): Inte
 }
 
 /**
- * Build a block result for a matched rule: deterministic-policy wording plus a
- * stable `policyKey` (explicit or derived from the suggested tool) that
- * `BashTool` uses to escalate when the same policy blocks repeated variants.
- */
-function blockedResult(rule: BashInterceptorRule, originalCommand: string): InterceptionResult {
-	const policyKey = rule.policyKey ?? `bash:shadowed:${rule.tool}`;
-	return {
-		block: true,
-		message: `Blocked: ${rule.message}\n\nDeterministic policy (${policyKey}): retrying this command, or any bash variant of it, will be blocked again.\n\nOriginal command: ${originalCommand}`,
-		suggestedTool: rule.tool,
-		policyKey,
-	};
-}
-
-/**
  * Check if a bash command should be intercepted.
  *
  * BEST-EFFORT NUDGE, NOT A HARD GATE:
@@ -197,10 +182,9 @@ export function bashInterception(
 	toolCommands: ReadonlySet<string>,
 ): InterceptionResult | undefined {
 	if (!cfgBashInterceptorEnabled.get(settings)) return undefined;
-	const rules = [
-		...cfgBashInterceptorExtraPatterns.get(settings),
-		...cfgBashInterceptorPatterns.get(settings),
-	].filter(rule => !name || rule.tool !== "bash");
+	const rules = [...cfgBashInterceptorExtraPatterns.get(settings), ...cfgBashInterceptorPatterns.get(settings)].filter(
+		rule => !name || rule.tool !== "bash",
+	);
 	for (const commandToCheck of rawCommand === command ? [command] : [rawCommand, command]) {
 		// Only a line made purely of tool commands runs no program; a compound line
 		// that merely starts with one still carries shell work and must face the rules.
@@ -282,3 +266,4 @@ export async function checkForbidReadBash(command: string, entries: string[] | u
 		}
 	}
 	return { block: false };
+}
