@@ -413,6 +413,13 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
    `permissionDecision.action === undefined` 时生效；`deny`/`ask` 必须落到后面的显式块。
    回归：`test/tools/bash-approval-precedence.test.ts` 的
    "denies a WS2 deny rule under yolo without any bash.patterns rule"（先红后绿）。
+63. **纯工具行的审批序（2026-12-01 定稿）**：`bash.patterns`/critical 只应匹配 shell 文本，
+   不能匹配工具命令参数，所以纯工具行必须在 pattern 判定**之前**决定；但显式 WS2 `deny`/`ask`
+   必须先于它。最终顺序：interception → WS2 deny → 纯工具行（WS2 ask→prompt，否则 **read**）→
+   无规则快速路径（仅 `action === undefined` 时 `exec`）→ 操作员 pattern deny/prompt →
+   WS2 ask（非纯行）→ critical → WS2 allow/操作员 allow → exec。`read` 也要覆盖
+   `resolveToolTier`（approval.ts 固定 `prompts:false`），否则 dispatch 层会要求 exec 审批；
+   回归：`bash-tool-command-exemption.test.ts` 的 "reports read to resolveToolTier"。
 
 ## Procedure
 

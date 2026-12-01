@@ -9,6 +9,7 @@ import { describe, expect, it } from "bun:test";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import type { ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
 import { BashTool } from "@oh-my-pi/pi-coding-agent/tools/bash";
+import { resolveToolTier } from "@oh-my-pi/pi-coding-agent/tools/approval";
 import type { ToolCommandState } from "@oh-my-pi/pi-coding-agent/tools/tool-commands";
 
 const TOOL_COMMAND = "semble_tree";
@@ -93,5 +94,14 @@ describe("WS2 rules vs pure tool-command lines", () => {
 			"permission.rules": [{ match: `Bash(${TOOL_COMMAND}:*)`, action: "ask" }],
 		});
 		expect(decisionOf(tool, `${TOOL_COMMAND} path=.`).policy).toBe("prompt");
+	});
+});
+
+describe("tier resolution for pure tool-command lines", () => {
+	it("reports read to resolveToolTier, which always asks with prompts:false", () => {
+		// approval.ts resolves tiers through getToolDecision(..., { prompts: false }); the
+		// no-rules fast path must still classify a pure tool-command line as read, or the
+		// line would need an exec approval before dispatching its own tools.
+		expect(resolveToolTier(makeTool(), { command: `${TOOL_COMMAND} path=.` })).toBe("read");
 	});
 });
