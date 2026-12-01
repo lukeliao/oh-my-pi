@@ -68,7 +68,12 @@ import {
 } from "./model-settings";
 import { cfgDefaultThinkingLevel } from "../session/settings";
 import { parseConfiguredThinkingLevel } from "../thinking/levels";
-import { cfgShellPath } from "../exec/settings";
+import {
+	type BashInterceptorRule,
+	cfgBashInterceptorExtraPatterns,
+	cfgBashInterceptorPatterns,
+	cfgShellPath,
+} from "../exec/settings";
 import { isLightTheme } from "../ui/theme/service";
 
 // ═══════════════════════════════════════════════════════════════════════════

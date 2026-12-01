@@ -368,6 +368,46 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
     `grep -n 'healMissingHubStartOp|hub start op heal' packages` 必须为空。判断"测试红了"之前
     先确认被测实现是否还是现行功能。
 
+## Hard lessons (2026-12-01, v19.4.0 merge)
+
+53. **19.4 提示词模板改为 Jinja 语法**（`{% for %}`/`{% if %}`/`{% else %}`/`{% set %}`、`{{x}}`、
+   及 `| join(", ")` 过滤器；Handlebars 的 `{{#if}}`/`{{#each}}`/`{{else}}` 不再解析）。我们的
+   OKF 注入要跟着改：`project-prompt.md` 的 `<file ... type=/tags=/...>` 属性改成
+   `{% if context_file.frontmatter.type %}...{% endif %}`，`<okf-wiki-protocol>` 外层用
+   `{% if hasOkfContext %}…{% endif %}`（并在 `{% if contextFiles %}` 内）；`task.md` 残留 3 处
+   `{{#if}}` 已转 Jinja。合并后自查：`git grep -F '{{#' -- packages/coding-agent/src/prompts`
+   必须为空。
+54. **19.3 起 `bash` 工具与 eval `sh` 不再接受 `cwd`**：命令只在会话目录启动，换目录用
+   `cd <path> && …`。我们的 skills/脚本无 `bash` 调用带 `cwd`（已核）。
+55. **19.4 linux-x64 只发一个 native addon**（`pi_natives.linux-x64.node`，移除
+   `linux-x64-baseline`/`-modern` 变体与对应 bazel 目标）。`build-semble-omp-package.ts` 的
+   `ensureBaselineNative()` 随之删除；构建用
+   `bun scripts/bazel-natives.ts linux-x64 --dest packages/natives/native`（或 `run build`）。
+56. **上游 v19.4.0 的 `crates/shell/BUILD.bazel` glob 有笔误**：`src/process/*.txt` 目录不存在
+   （`zsh_help*.txt` 实际在 `src/bash/`），bazel 以 "glob didn't match anything" 直接失败。
+   本地修正为 `src/bash/*.txt` 后可构建；下次合并先看该行是否已修。
+57. **19.3 的其他破坏变更**：`display.hideToolActivity` → `display.toolActivity`
+   （`detailed|concise|hidden`）；`providers.fetch: local` 取代 `native|trafilatura|lynx`；
+   omp 不再自动导入其他 agent 的用户配置；LSP 默认 15 分钟空闲退出；`/fast`/`/computer`
+   无参切换。四机 config 均未用这些键（已核）。
+58. **19.2 扩展/自定义工具渲染迁移**：renderer 必须返回 pi-tui 节点，扩展不得自带 pi-tui
+   包。我们两个自定义工具（`semble-rs/index.ts`、`tui.ts`）没有 renderCall/renderResult，
+   `CustomToolFactory` 仍从包根导出 → 零改动即可加载。
+59. **19.3/19.4 把拦截器收进模块函数**：`BashTool.#interception` 被
+   `bash-interceptor.ts` 的 `bashInterception(settings, raw, cmd, name, toolNames, toolCommands)`
+   取代，返回 `InterceptionResult`。重放 fork 修复时要把三件事都落到新函数上：纯工具行豁免
+   （`isToolCommandLine`，不要首词判断）、`bashInterceptor.extraPatterns` 前插、`policyKey` +
+   重复升级（`blockedResult` 文案 + `#interceptCounts` 计数在 BashTool.execute）。
+   `isToolCommandLine` 现在从 `bash-interceptor.ts` 导出（bash.ts 直接 import）。
+60. **旧合并提交会把 `packages/catalog` 连同冲突标记一起重放**：本轮 `compat/openai.ts`、
+   `model-thinking.ts` 出现过 `<<<<<<<`/`>>>>>>>`；`model-thinking.test.ts` 也被无关 docs
+   提交带上旧标记补丁。解法：这些文件 fork 无专属内容 → `git checkout origin/main -- <file>`；
+   合并完成后 `git grep -n -E '^(<<<<<<< |>>>>>>> )' -- . ':!crates/builtins/src/file/magic.txt'`
+   必须为空（magic.txt 是 `file(1)` 语法的误报）。
+61. **CHANGELOG 再次被旧 commit 追加重放**（本轮 +456 行，18.18.1 及更早）：重放后跑
+   `git diff --stat origin/main..HEAD -- packages/coding-agent/CHANGELOG.md`，非空即
+   `git checkout origin/main --` 该文件。
+
 ## Procedure
 
 ### Phase 1: Fetch & Assess（一条命令）
