@@ -18,8 +18,6 @@ function makeTool(settings: Record<string, unknown>): BashTool {
 		cwd: process.cwd(),
 		settings: Settings.isolated({
 			"bash.enabled": true,
-			"bash.autoBackground.enabled": false,
-			"async.enabled": false,
 			"launch.enabled": false,
 			...settings,
 		}),

@@ -2124,7 +2124,7 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				repeatCount: count,
 			});
 		}
-		
+
 		if (interception) throw new ToolError(interception);
 		// Tool commands and `o2ctl` exist only in the embedded shell: a line naming one never leaves it,
 		// and neither a pty's terminal nor a service's own shell process can run it.
