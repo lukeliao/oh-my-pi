@@ -421,6 +421,27 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
    `resolveToolTier`（approval.ts 固定 `prompts:false`），否则 dispatch 层会要求 exec 审批；
    回归：`bash-tool-command-exemption.test.ts` 的 "reports read to resolveToolTier"。
 
+## Hard lessons (2026-12-14, v19.6.0 merge)
+
+64. **19.4.10 移除 bash 的 `async` 与后台自动化设置**：`async.enabled`、`bash.autoBackground.*`、
+   `eval.autoBackground.*`、`bash.reapBackground` 全部删除；改用 `cmd &`（每条存活作业拿
+   `proc://` ID）+ `notify` 只订阅输出。bash/eval 共享 60 秒前台窗口。**`Settings.isolated`
+   现在对未知设置抛 `Unknown setting`**，所以测试 fixture 不能再带旧键（本轮清了
+   `bash-approval-precedence.test.ts` 的 `async.enabled`/`bash.autoBackground.enabled`）。
+   合并后自查：`git grep -n 'async\.enabled\|autoBackground\|reapBackground' -- .omp scripts`。
+65. **Unreleased（下一轮生效）移除 `out://` 与 `out.enabled`**：mid-turn 回复通道取消，agent 只在
+   最终消息答复。合入后要检查我们的常驻规则/技能里是否还教 `write out://`。
+66. **19.6.0 移除 `read` 的 `rev` 参数**（改 `git://show/<rev>:<path>`）；`display.showTokenUsage`/
+   `showTurnTime` 合并为 `display.usage.items`（旧值自动迁移）。
+67. **19.5.0 起 `@mcp:` 提级为 `@int:`**（Integrations，`mention.mcp` → `mention.integration`）；
+   19.4.11 起项目层 `disabledExtensions` 只增不清（清空用 `[]`），SDK 写 `cfgDisabledExtensionList`。
+68. **19.6 树里又出现本地 `isToolCommandLine`**：我们的"移到 bash-interceptor 并导出"仍然有效，
+   但上游在 `bash.ts` 保留了同名本地实现 → TS2440（import 与本地声明冲突）。解法：删本地
+   定义与 `TOOL_COMMAND_LINE_OPERATORS`，保留从 `./bash-interceptor` 的导入。
+69. **上游 19.6 的协作语义**：子代理共享同一工作树、构建与全量测试由主代理每波做一次
+   （子代理只做 scoped 快速检查）；`task.maxRecursionDepth` 仍默认 1；新增 `/precise` 模式与
+   `wait.watchdog`（长时间只等待会主动收口）。
+
 ## Procedure
 
 ### Phase 1: Fetch & Assess（一条命令）

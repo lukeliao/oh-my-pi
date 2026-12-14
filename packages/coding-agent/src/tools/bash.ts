@@ -760,41 +760,6 @@ function invokedToolCommand(command: string, names: ReadonlySet<string>): string
 	return undefined;
 }
 
-/** Operators that may join the commands of a line made only of tool commands. */
-const TOOL_COMMAND_LINE_OPERATORS: Record<string, true> = {
-	"": true,
-	";": true,
-	"&&": true,
-	"||": true,
-	"|": true,
-	"|&": true,
-};
-
-/**
- * Whether every simple command of `command` invokes one of `names`, joined only by `;`, `&&`, `||`,
- * `|` and newlines, with no redirection, expansion or substitution, grouping, comment, backgrounding
- * or assignment prefix. Anything this scan cannot vouch for is not such a line.
- */
-function isToolCommandLine(command: string, names: ReadonlySet<string>): boolean {
-	if (names.size === 0) return false;
-	let commandStart = true;
-	let commands = 0;
-	for (const token of lexShellCommand(command)) {
-		if (token.kind === "separator") {
-			if (!Object.hasOwn(TOOL_COMMAND_LINE_OPERATORS, token.raw.replace(/[ \t\n]/gu, ""))) return false;
-			if (/[\n;&|]/u.test(token.raw)) commandStart = true;
-			continue;
-		}
-		if (/[<>`$\r]/u.test(token.raw) || token.raw.startsWith("#")) return false;
-		if (commandStart) {
-			if (!names.has(token.value)) return false;
-			commands++;
-			commandStart = false;
-		}
-	}
-	return commands > 0;
-}
-
 /** A run's tool-command lifetime ({@link toolCommandSignal}). */
 interface ToolCommandLifetime {
 	/** Aborts with the run's signal or once the run settled. */
@@ -2207,7 +2172,7 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 				repeatCount: count,
 			});
 		}
-		
+
 		if (interception) throw new ToolError(interception);
 		// Tool commands and `o2ctl` exist only in the embedded shell: a line naming one never leaves it,
 		// and neither a pty's terminal nor a service's own shell process can run it.
