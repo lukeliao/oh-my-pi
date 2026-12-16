@@ -9,7 +9,7 @@ BUNDLE_DIR="$(cd "$BUNDLE_DIR" && pwd)"
 BUNDLE_NAME="$(basename "$BUNDLE_DIR")"
 # Override to deploy a subset (e.g. when a machine is offline):
 #   OMP_DEPLOY_REMOTES="liao-cnp6s.tailad91fc.ts.net liao-ser9.tailad91fc.ts.net" ./scripts/omp-deploy.sh <bundle>
-read -r -a REMOTES <<<"${OMP_DEPLOY_REMOTES:-liao-cnp6s.tailad91fc.ts.net liao-ser9.tailad91fc.ts.net desktop}"
+read -r -a REMOTES <<<"${OMP_DEPLOY_REMOTES:-liao-cnp6s.tailad91fc.ts.net liao-ser9.tailad91fc.ts.net desktop server1}"
 
 # Timeouts (seconds) bounding every remote operation. ConnectTimeout only
 # bounds the SSH handshake — the remote mkdir/install.sh/version commands and

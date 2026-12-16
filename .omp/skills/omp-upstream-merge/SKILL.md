@@ -442,6 +442,29 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
    （子代理只做 scoped 快速检查）；`task.maxRecursionDepth` 仍默认 1；新增 `/precise` 模式与
    `wait.watchdog`（长时间只等待会主动收口）。
 
+## Hard lessons (2026-12-16, v19.7.0 merge)
+
+70. **19.7.0 破坏变更**：删除 `provider.appendOnlyContext`（旧值加载时丢弃）；`edit` 拒绝未知
+   `@@:` 头（旧 `@@:begin`/`@@:end` 不再接受，字面量头用 `\` 转义，`@@:open` 补丁可用
+   `*** End Patch` 收尾）。Unreleased：`/reload-plugins` → `/reload keep`，`/refresh` → `/reload`
+   （`/reload` 现在会重读 `SYSTEM.md`/`SYSTEM_TEMPLATE.md`/skills/task agents 等）。19.6.1：
+   `/modelpreset switch` 改为设置新会话默认预设（`modelPreset`），不再改写 `modelRoles`。
+71. **重放冲突规律（19.7）**：
+   - `packages/utils/src/dirs.ts`：老 fork 的 `OMP_BUILD_VERSION_OVERRIDE` 逻辑被两个旧提交
+     反复加回 → 取上游 `VERSION = packageJson.version`（打包脚本本来就临时改 package.json）。
+   - `bash.ts`：fork 的重放又带回本地 `isToolCommandLine`，但**上游 19.7 在同一位置新增了
+     `ToolCommandLifetime` 接口**——不能整段取空/取上游，必须只删本地 helper 与
+     `TOOL_COMMAND_LINE_OPERATORS` 并保留新接口；同时保留 fork 的重复升级块与上游新增的
+     "工具命令/`o2ctl` 不能在 service 模式运行"校验（`invokedToolCommand(command, new Set([...toolCommands, O2CTL_COMMAND]))`）。
+72. **lesson 45 复发（2026-12-16）**：python 解析脚本断言失败，但同一命令串后面仍执行了
+   `git add && rebase --continue`，冲突标记被提交进重放提交。硬规则再写一遍：**解析脚本单独
+   一次调用；确认 `assert markers == 0` 后才在另一次调用里 `git add` + `--continue`**。
+   本轮修复方式：HEAD 就是带标记的重放提交且其后无提交 → 正确解析后 `git commit --amend`。
+73. **server1 加入 fleet**（2026-12-16）：`ssh server1` → Tailscale `act-ai-server1`
+   (100.79.194.91)，用户 `act-ai-server`，x86_64，python3 3.14 + sha256sum 齐备，交互 shell
+   PATH 已含 `~/.local/bin`。`omp-deploy.sh` 默认 REMOTES 已加 `server1`；L1 对照组包含
+   server1（部署时 `OMP_DEPLOY_CONTROL_HOSTS="cnp6s ser9 desktop server1"`）。
+
 ## Procedure
 
 ### Phase 1: Fetch & Assess（一条命令）
@@ -542,6 +565,7 @@ git push --force-with-lease liao main
 | desktop                | x64   | 廖工桌面工作站 DESKTOP-07JFCG5，用户 act_ai_server | `ssh desktop`（Tailscale: desktop-07jfcg5.tailad91fc.ts.net）——**是独立远程机，不是本机**，必须单独部署 |
 | cnp6s                  | x64   | CI/remote build                                    | `ssh cnp6s`                                                                                             |
 | ser9                   | x64   | CI/remote build                                    | `ssh ser9`                                                                                              |
+| server1                | x64   | 新开发/构建机，用户 act-ai-server                   | `ssh server1`（Tailscale: act-ai-server1 100.79.194.91）                                                |
 | agx_orin               | ARM64 | Jetson — skip, needs cross-compile                 | `ssh agx_orin`                                                                                          |
 
-**部署清单 = 本机(本地 install) + cnp6s + ser9 + desktop（三台都走 ssh）**。desktop 与 cnp6s/ser9 并列在同一个 ssh 循环里，唯一例外是本机不走 ssh。
+**部署清单 = 本机(本地 install) + cnp6s + ser9 + desktop + server1（四台都走 ssh）**。desktop/cnp6s/ser9/server1 并列在同一个 ssh 循环里，唯一例外是本机不走 ssh。
