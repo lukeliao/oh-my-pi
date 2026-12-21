@@ -465,6 +465,35 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
    PATH 已含 `~/.local/bin`。`omp-deploy.sh` 默认 REMOTES 已加 `server1`；L1 对照组包含
    server1（部署时 `OMP_DEPLOY_CONTROL_HOSTS="cnp6s ser9 desktop server1"`）。
 
+## Hard lessons (2026-12-21, v19.8.6 merge)
+
+74. **19.8.x 起 Bun 1.5.0 是硬门槛**：上游 `.github/workflows/ci.yml` 固定 `bun-version: 1.5.0`；
+    代码里 `import x from "./prelude.js" with { type: "text" }`，而 `types/assets/index.d.ts` 没有
+    `*.js` ambient 声明。用 Bun 1.4.4 跑 `bun check`（`check:ts` 的底层）会报 9 个 TS7016
+    （7 个文件：archive / commit/selective / disasm / ratchet / tools/browser 的 prelude-definition，
+    eval/touch-hook/stage 3 条，mcp/eval-namespaces 1 条）；升到 1.5.0 后 0 error。升级走
+    `curl -fsSL https://bun.com/install | bash`（带代理），装到 `~/.bun/bin/bun`。
+75. **19.8.x 破坏/行为变更清单（四机 config 与 .omp/ 均未命中）**：`RpcClient.handoff` 改
+    options 对象（`{ customInstructions?, local? }`，Python SDK 改 kwargs）；`providers.stencilDeltaTunnel`
+    → `providers.deltaTunnel`（旧值自动迁移）；移除 `factory-droid` provider；移除 omp Wrapped
+    （`/wrapped`、`omp wrapped`）。新行为：19.8.2 `tools.textToolCalls`（默认开，阻止模型文本
+    被当工具调用执行）；19.8.5 `task.promptCacheFanout` 默认关；`modelOverrides` 键支持 `*`
+    通配；**19.8.5 子代理思考层级受父代理当前思考层级封顶**（模型标签带 `^` 的下限除外）——
+    派发 sonic/task 时 `:level` 不再能超过父级；19.8.3 模型/思考切换下条消息才生效；
+    19.8.0 `read` 支持 PDF 页图像渲染；19.8.6 修复 Codex GPT-6.3 Astra 空 reasoning 重试崩溃。
+76. **partial clone 的 lazy fetch 会拖慢 rebase，别误判为卡死**：本仓 `remote.origin.promisor=true` /
+    `blob:none`。`git rev-list --objects --missing=print origin/main` 会触发 lazy fetch（本次 ~78s）；
+    首次 rebase 约 60 commit/160s（边拉 blob），blob 齐后重跑 113 commit 只要 24s。**不要用
+    `timeout 300` 跑 rebase**（bash 会被工具杀掉 → 半应用态）：给 1800s。若被打断：确认未跟踪
+    文件来自被中断的那个 pick（`git show <sha>:<path>` 比对）→ 删掉阻塞文件 → `git rebase --abort`
+    → 重跑。
+77. **19.8.6 合并审计**：无冲突（`AGENTS.md` fork 指纹 0 → 取上游，已与 origin/main 一致；
+    `system-prompt.ts` 上游新增 cgroup 资源限制 `describeResourceLimits` 与 `modelInstructions`
+    锚点，OKF 5 处 + modelInstructions 4 处共存）。CHANGELOG 又被旧 merge commit（8b2796f61e0 /
+    20fbb2744cd）重放追加 +159 行 → `git checkout origin/main --` 还原并单独提交。上游已删
+    `python/robomp`（7aad50fb382 移出），`python/liaogong_symphony` 是 fork 自有保留；工作区
+    残留的未跟踪 `python/robomp/`、`tool-views.generated.js` 是历史生成物，未动。
+
 ## Procedure
 
 ### Phase 1: Fetch & Assess（一条命令）
