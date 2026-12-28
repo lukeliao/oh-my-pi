@@ -491,8 +491,56 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
     `system-prompt.ts` 上游新增 cgroup 资源限制 `describeResourceLimits` 与 `modelInstructions`
     锚点，OKF 5 处 + modelInstructions 4 处共存）。CHANGELOG 又被旧 merge commit（8b2796f61e0 /
     20fbb2744cd）重放追加 +159 行 → `git checkout origin/main --` 还原并单独提交。上游已删
-    `python/robomp`（7aad50fb382 移出），`python/liaogong_symphony` 是 fork 自有保留；工作区
+     `python/robomp`（7aad50fb382 移出），`python/liaogong_symphony` 是 fork 自有保留；工作区
     残留的未跟踪 `python/robomp/`、`tool-views.generated.js` 是历史生成物，未动。
+
+## Hard lessons (2026-12-28, v19.8.15 merge)
+
+78. **19.8.7–19.8.15 破坏/行为变更**（四机 config 与 `.omp/` 已核）：
+    - 19.8.12：模型以**纯文本**写出的工具调用/编辑默认不再执行（首次出现会显示并询问）；
+      一次 `@@`/magic 编辑调用的所有文件必须在同一仓库；`steeringTarget` 默认 `steer` → `aside`
+      （升级后会提示一次保留旧值或采用新默认）。
+    - 19.8.13：eval tool result 的 `hasError` → `isError`（Python 侧成功为 `False`）；
+      `splitPathAndSel`/`splitInternalUrlSel`/`InternalUrlSelectorSpec`/`LINE_RANGE_CHUNK_SOURCE`/
+      `splitUrlScheme` 改从 `@oh-my-pi/pi-utils` 导入。
+    - 19.8.7：collab guest 不再自行跑 turn；`set_host_tools` 拒绝 `mcp__` 前缀；
+      `task.capEffortAtParent` 可关闭（默认仍开）。
+    - 其余：`/reload`/`/reload keep` 会重载 extensions/shortcuts/standalone custom tools；
+      `--untrusted-project`；`read` 支持视频/音频/`recording:transcript`；模型 `models.yml` 可声明
+      `video` 输入。四机 config 未使用受影响键。
+79. **v19.8.15 合并冲突解法**：
+    - `bash.ts`：upstream 删除了 `bash-host-urls.ts`（5ff36c513a0）→ 去掉 fork 旧 commit 的
+      `hostCommandUrls/urlBacking` import，只留
+      `import { bashInterception, checkForbidReadBash, isToolCommandLine } from "./bash-interceptor";`。
+      上游 19.8.15 又在 bash.ts 保留本地 `isToolCommandLine`（lesson 68 再发）→ 删本地定义与
+      `TOOL_COMMAND_LINE_OPERATORS`。**上游该函数实现比 bash-interceptor.ts 里的 fork 副本新**
+      （`token.literal` + `\n` 注释处理）→ 把上游实现同步回 `bash-interceptor.ts`（独立 commit）。
+    - `grep.ts`：`edit/store` 的 `NO_FULL_LINE`/`recordFullySeenRows` 已被上游改为
+      `recordUnseenSnapshot` → 保留上游 import + 我们的 `checkPathForbidden`/`cfgSandboxForbidRead`；
+      `ast-grep.ts` 保留 `cfgSandboxForbidRead` 与 `isRawSelector` 两条 import。
+    - `scripts/session-stats/audit.ts`：上游只改默认模型 `claude-sonnet-4-6` → `5-6`；保留 fork 的
+      TOOL_REGISTRY 零调用分析并取上游型号。
+    - `AGENTS.md` fork 指纹 0 → 取上游。CHANGELOG 再次被旧 commit 重放 +279 行 →
+      `git checkout origin/main -- packages/coding-agent/CHANGELOG.md` 并单独提交。
+80. **`@oh-my-pi/pi-natives/wasm.wasm` 导出导致编译失败**（upstream main f7c8756dbed，2026-12-28
+    刚加，尚未随 npm 发布）：`packages/natives/package.json` 新导出 `./wasm.wasm` →
+    `./native/pi_natives.wasm32-wasip1.wasm`（gitignored 构建产物）；而
+    `packages/coding-agent/scripts/legacy-pi-virtual-module.ts` 的 `collectBundledPiEntries` 会为
+    所有 exports 生成 import → `bun build` 报 `Could not resolve: @oh-my-pi/pi-natives/wasm.wasm`。
+    本机没有 wasi 工具链：`bun --cwd=packages/natives run build:wasm` 需要
+    `rustup target add wasm32-wasip1`（已装到 nightly-2026-12-14）+ clang + wasi-sysroot；用
+    clang-18 指定 `CC_wasm32_wasip1` 仍因 zstd-sys 缺 `bits/libc-header-start.h` 失败。
+    解法：fork 在非通配 export 循环里用 `exportImportTarget` +
+    `Bun.file(path.resolve(packageRoot, target)).exists()` 跳过不存在的文件目标（commit
+    `fix(build): skip missing gitignored export targets in legacy pi registry`）。
+81. **上游 v19.8.15 新代码 clippy**：`crates/natives/src/pdf/markdown.rs:219` 的
+    `x + first.size * 0.25` 触发 `clippy::suboptimal_flops`（`-D warnings`）→ 改为
+    `first.size.mul_add(0.25, x)`（独立 commit）。
+82. **cnp6s 离线时的部署**（2026-12-28）：cnp6s Tailscale offline（last seen 3d），首次
+    `omp-deploy.sh` 在 ssh 该机超时退出（本机已装好）。按 lesson 33 用
+    `OMP_DEPLOY_REMOTES="ser9 desktop server1" OMP_DEPLOY_CONTROL_HOSTS="ser9 desktop server1"`
+    部署其余三台；cnp6s 上线后补跑 `OMP_DEPLOY_REMOTES="cnp6s" OMP_DEPLOY_CONTROL_HOSTS="cnp6s"`。
+    注意 `OMP_DEPLOY_CONTROL_HOSTS` 要与本次 REMOTES 一致。
 
 ## Procedure
 
