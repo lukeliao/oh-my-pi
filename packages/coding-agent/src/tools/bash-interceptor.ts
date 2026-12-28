@@ -220,7 +220,9 @@ export function isToolCommandLine(command: string, names: ReadonlySet<string>): 
 			if (/[\n;&|]/u.test(token.raw)) commandStart = true;
 			continue;
 		}
-		if (/[<>`$\r]/u.test(token.raw) || token.raw.startsWith("#")) return false;
+		// The shell drops backslash-newlines before it looks for a comment, and a quote inside a
+		// comment would hide the following lines from the lexer.
+		if (!token.literal || token.raw.includes("\r") || /^(?:\\\n)*#/u.test(token.raw)) return false;
 		if (commandStart) {
 			if (!names.has(token.value)) return false;
 			commands++;
