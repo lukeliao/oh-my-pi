@@ -210,6 +210,12 @@ export async function collectBundledPiEntries(layout: LegacyPiLayout = DEFAULT_L
 
 		for (const exportKey in exportsField) {
 			if (!exportKey.startsWith("./") || exportKey === "." || exportKey.includes("*")) continue;
+			const target = exportImportTarget(exportsField[exportKey]);
+			if (target?.startsWith("./") && !(await Bun.file(path.resolve(packageRoot, target)).exists())) {
+				// Upstream main exports gitignored build artifacts (e.g. pi-natives' ./wasm.wasm);
+				// skip them so a checkout without the artifact still compiles.
+				continue;
+			}
 			const subpath = exportKey.slice(2);
 			const key = `${manifest.name}/${subpath}`;
 			addEntry(key, bindingForSubpath(pkg.identifier, subpath), key);
