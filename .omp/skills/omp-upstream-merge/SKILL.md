@@ -226,8 +226,9 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
 32. **18.14 起 provider 限定选择器必须精确命中模型 ID/别名**（近似命中改为报错）：四机
     config.yml 的 `modelRoles`/`web` 链要在部署后实测（`omp search --model web/deepseek`
     与一个 chat 会话各一次）。
-33. **`omp-deploy.sh` 支持 `OMP_DEPLOY_REMOTES` 覆盖**（默认仍是三台远端）：某台离线时用
-    `OMP_DEPLOY_REMOTES="hostA hostB" ./scripts/omp-deploy.sh <bundle>` 跳过它并在报告里标注。
+33. **`omp-deploy.sh` 支持 `OMP_DEPLOY_REMOTES` 覆盖**（默认是全部五台远端：cnp6s / ser9 /
+    desktop / server1 / hansome）：某台离线时用
+    `OMP_DEPLOY_REMOTES="hostA hostB" OMP_DEPLOY_CONTROL_HOSTS="hostA hostB" ./scripts/omp-deploy.sh <bundle>` 跳过它并在报告里标注。
 34. **版本一致性必须按「用户实际解析到的二进制」校验，不能只看安装软链**：2026-11-04
     desktop 上 `~/.local/bin/omp` 明明指向 18.16.0，但交互式 shell 的 PATH 里
     `~/.bun/bin/omp`（6 月的 npm 全局 **16.0.1**）排在前面，用户跑到的其实是 5 个月前的版本，
@@ -613,15 +614,19 @@ bun run check:rs
    bun scripts/build-semble-omp-package.ts --model-path "$SEMBLE_MODEL_PATH"
    ```
 
-2. Deploy to ALL x64 machines + 版本一致性校验（一条命令）:
+2. Deploy to ALL x64 machines + 版本一致性校验（一条命令；同一份主机列表同时传给
+   `REMOTES` 与 `CONTROL_HOSTS`，避免漏机或把对照机留在处理组）:
    ```bash
-   ./scripts/omp-deploy.sh ~/.local/share/omp-bundles/omp-<version>-linux-x64
+   HOSTS="liao-cnp6s.tailad91fc.ts.net liao-ser9.tailad91fc.ts.net desktop server1 hansome"
+   OMP_DEPLOY_REMOTES="$HOSTS" OMP_DEPLOY_CONTROL_HOSTS="$HOSTS" \
+     ./scripts/omp-deploy.sh ~/.local/share/omp-bundles/omp-<version>-linux-x64
    ```
-   脚本自动完成：本机 install → rsync + install 到 cnp6s / ser9 / desktop →
-   **按登录 shell 真实解析**跑四机版本校验（`command -v omp` + `readlink -f` 必须落在本次
-   bundle 上，否则 `SHADOWED` 失败）→ 一致性通过后 **prune 旧 bundle**（保留本次 + 仍有活跃
+   脚本自动完成：本机 install → rsync + install 到全部五台远端 →
+   **按登录 shell 真实解析**跑每台版本校验（`command -v omp` + `readlink -f` 必须落在本次
+   bundle 上，否则 `SHADOWED` 失败）→ 恢复 L1 对照组（漏设 `OMP_DEPLOY_CONTROL_HOSTS`
+   会把远端留成 2 标记的处理组）→ 一致性通过后 **prune 旧 bundle**（保留本次 + 仍有活跃
    进程映射的包）。
-   - 某台离线：`OMP_DEPLOY_REMOTES="hostA hostB" ...` 跳过它，报告里单独标注待补装；
+   - 某台离线：从同一 `HOSTS` 列表里剔除它再执行（`REMOTES` 与 `CONTROL_HOSTS` 都用剔除后的列表），报告里单独标注待补装；
    - 不想清理旧包：`OMP_DEPLOY_PRUNE=0`。
    Skip `agx_orin` (ARM64 — needs cross-compile with `CROSS_TARGET=linux-arm64`).
 
