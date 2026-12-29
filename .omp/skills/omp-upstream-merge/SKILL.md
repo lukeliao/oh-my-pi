@@ -541,6 +541,15 @@ crates/pi-natives/Cargo.toml --package-json-path packages/natives/package.json
     `OMP_DEPLOY_REMOTES="ser9 desktop server1" OMP_DEPLOY_CONTROL_HOSTS="ser9 desktop server1"`
     部署其余三台；cnp6s 上线后补跑 `OMP_DEPLOY_REMOTES="cnp6s" OMP_DEPLOY_CONTROL_HOSTS="cnp6s"`。
     注意 `OMP_DEPLOY_CONTROL_HOSTS` 要与本次 REMOTES 一致。
+83. **hansome 加入 fleet**（2026-12-29）：`ssh hansome` → Tailscale `hansome-qnlys-series`
+    (100.93.192.119)，用户 `hansome`，x86_64，实习生工作机。原 omp 18.16.0 来自
+    `~/harness-transplant/bundle/`（无 `~/.local/share/omp-bundles`）；部署到
+    `~/.local/share/omp-bundles/<bundle>` 后 `~/.local/bin/omp` 软链改指向新 bundle。
+    `omp-deploy.sh` 默认 REMOTES 已加 `hansome`；L1 对照组包含 hansome
+    （部署时 `OMP_DEPLOY_CONTROL_HOSTS="cnp6s ser9 desktop server1 hansome"`）。
+    旧 `~/harness-transplant/bundle/omp-18.16.0-...`（1.3G）不在 prune 范围，留待确认后删。
+    hansome 的 `~/.omp/agent/models.yml`（664）与 modelRoles 独立于其他机（无 kimi-coding、
+    未设 hideThinkingBlock），不要整份覆盖。
 
 ## Procedure
 
@@ -643,6 +652,7 @@ git push --force-with-lease liao main
 | cnp6s                  | x64   | CI/remote build                                    | `ssh cnp6s`                                                                                             |
 | ser9                   | x64   | CI/remote build                                    | `ssh ser9`                                                                                              |
 | server1                | x64   | 新开发/构建机，用户 act-ai-server                   | `ssh server1`（Tailscale: act-ai-server1 100.79.194.91）                                                |
+| hansome                | x64   | 实习生工作机 hansome-QNLYS-Series，用户 hansome     | `ssh hansome`（Tailscale: hansome-qnlys-series 100.93.192.119）                                         |
 | agx_orin               | ARM64 | Jetson — skip, needs cross-compile                 | `ssh agx_orin`                                                                                          |
 
-**部署清单 = 本机(本地 install) + cnp6s + ser9 + desktop + server1（四台都走 ssh）**。desktop/cnp6s/ser9/server1 并列在同一个 ssh 循环里，唯一例外是本机不走 ssh。
+**部署清单 = 本机(本地 install) + cnp6s + ser9 + desktop + server1 + hansome（五台都走 ssh）**。desktop/cnp6s/ser9/server1/hansome 并列在同一个 ssh 循环里，唯一例外是本机不走 ssh。
